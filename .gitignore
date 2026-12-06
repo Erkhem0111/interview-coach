@@ -1,0 +1,26 @@
+# Хувийн мэдээлэл, том файл — GitHub-т ОРУУЛАХГҮЙ
+data/
+backend/models/
+*.wav
+*.webm
+*.mp4
+*.mov
+*.pt
+*.safetensors
+*.joblib
+
+# Нууц тохиргоо
+.env
+backend/.env
+frontend/.env.local
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+.next/

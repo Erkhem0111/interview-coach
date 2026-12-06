@@ -1,0 +1,8 @@
+# Жинхэнэ загварууд (USE_MOCKS=false). GPU-тэй бол torch-ийг https://pytorch.org заавраар суулгана.
+-r requirements.txt
+torch
+transformers>=4.44
+accelerate
+f5-tts
+mediapipe>=0.10.14
+opencv-python-headless

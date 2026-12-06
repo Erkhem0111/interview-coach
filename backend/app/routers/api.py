@@ -1,0 +1,115 @@
+"""Бүх endpoint. Тайлбарыг docs/api.md-ээс үзнэ үү."""
+
+import json
+import random
+import shutil
+import tempfile
+from pathlib import Path
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from app.config import settings
+from app.services import audio, llm_service, speech_metrics, stt_service, tts_service, video_service
+
+router = APIRouter()
+
+QUESTIONS = json.loads((Path(__file__).resolve().parent.parent / "data" / "questions.json").read_text(encoding="utf-8"))
+
+
+def _save_upload(upload: UploadFile) -> Path:
+    suffix = Path(upload.filename or "").suffix or ".bin"
+    tmp = Path(tempfile.mkstemp(suffix=suffix)[1])
+    with tmp.open("wb") as f:
+        shutil.copyfileobj(upload.file, f)
+    return tmp
+
+
+def _run(fn, *args):
+    """Сервисийн алдааг ойлгомжтой HTTP алдаа болгоно."""
+    try:
+        return fn(*args)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
+
+
+def _transcribe_with_metrics(path: Path) -> dict:
+    if settings.use_mocks:
+        stt = stt_service.transcribe("")
+        return {"stt": stt, "speech": speech_metrics.count_fillers(stt["text"]) | {"words_per_minute": 118.0, "long_pauses": 1}}
+    wav = _run(audio.to_wav16k, path)
+    try:
+        stt = _run(stt_service.transcribe, str(wav))
+        samples, sr = audio.load_wav(wav)
+        return {"stt": stt, "speech": speech_metrics.compute(samples, sr, stt["text"])}
+    finally:
+        wav.unlink(missing_ok=True)
+
+
+@router.get("/health")
+def health():
+    return {"status": "ok", "mocks": settings.use_mocks}
+
+
+@router.get("/questions")
+def questions(category: str | None = None, n: int = 5):
+    pool = [q for q in QUESTIONS if not category or q["category"] == category]
+    return random.sample(pool, k=min(n, len(pool)))
+
+
+@router.post("/stt")
+def stt(file: UploadFile = File(...)):
+    path = _save_upload(file)
+    try:
+        return _transcribe_with_metrics(path)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/tts", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
+def tts(req: TTSRequest):
+    return Response(content=_run(tts_service.synthesize, req.text), media_type="audio/wav")
+
+
+class EvaluateRequest(BaseModel):
+    question: str = Field(min_length=1)
+    answer: str = Field(min_length=1)
+
+
+@router.post("/evaluate")
+def evaluate(req: EvaluateRequest):
+    try:
+        return llm_service.evaluate(req.question, req.answer)
+    except Exception as e:  # Ollama асаагүй гэх мэт
+        raise HTTPException(status_code=503, detail=f"LLM алдаа: {e}") from e
+
+
+@router.post("/analyze-video")
+def analyze_video(file: UploadFile = File(...)):
+    path = _save_upload(file)
+    try:
+        return _run(video_service.analyze, str(path))
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@router.post("/answer")
+def answer(question: str = Form(...), file: UploadFile = File(...)):
+    """Нэг хариултыг бүтнээр нь боловсруулна: видео (дуутай) → STT + ярианы хэмжүүр + LLM үнэлгээ + биеийн хэлэмж."""
+    path = _save_upload(file)
+    try:
+        speech = _transcribe_with_metrics(path)
+        text = speech["stt"]["text"]
+        try:
+            evaluation = llm_service.evaluate(question, text) if text else None
+        except Exception as e:  # LLM унасан ч бусад үр дүнгээ буцаана
+            evaluation = {"error": f"LLM алдаа: {e}"}
+        body = _run(video_service.analyze, str(path))
+        return {"question": question, **speech, "evaluation": evaluation, "body_language": body}
+    finally:
+        path.unlink(missing_ok=True)
