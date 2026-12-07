@@ -17,9 +17,8 @@
     "speechTitle": "Speech",
     "wpm": "Speaking pace",
     "wpmUnit": "words/min",
-    "paceSlow": "slow",
-    "paceOptimal": "optimal",
-    "paceFast": "fast",
+    "paceSlow": "slower than typical",
+    "paceFast": "faster than typical",
     "paceInsufficient": "not enough speech to measure",
     "pauses": "Pauses",
     "pausesHint": "longer than 1 second",
@@ -40,6 +39,8 @@
     "improve": "To improve",
     "transcript": "View full transcript",
     "retry": "Practice again",
-    "dashboard": "Back to dashboard"
+    "dashboard": "Back to dashboard",
+    "paceTypical": "typical range",
+    "spsUnit": "syllables/sec"
   }
 }

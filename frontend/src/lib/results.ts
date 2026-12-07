@@ -2,7 +2,11 @@ import type { AnswerResult, Evaluation, StarKey } from '@/lib/api'
 
 export const STAR_KEYS: StarKey[] = ['situation', 'task', 'action', 'result']
 
-export type Pace = 'slow' | 'optimal' | 'fast' | 'insufficient'
+export type Pace = 'slow' | 'typical' | 'fast' | 'insufficient'
+
+// Монгол ярианы жишиг: Dashdorj нар (2023), Халх аялгууны чөлөөт яриа, дундаж 5.36 үе/сек, SD 0.88. backend/app/services/speech_metrics.py-тай ижил.
+const MN_SPS_MEAN = 5.36
+const MN_SPS_SD = 0.88
 
 export function starOf(answer: AnswerResult): Evaluation | null {
   const ev = answer.evaluation
@@ -25,11 +29,11 @@ export function starAverages(answers: AnswerResult[]): Record<StarKey, number> |
   return { situation: avg('situation'), task: avg('task'), action: avg('action'), result: avg('result') }
 }
 
-export function classifyPace(wpm: number, speechSeconds: number): Pace {
-  if (speechSeconds <= 1 || wpm <= 0) return 'insufficient'
-  if (wpm < 105) return 'slow'
-  if (wpm > 155) return 'fast'
-  return 'optimal'
+export function classifyPace(syllablesPerSecond: number, speechSeconds: number): Pace {
+  if (speechSeconds <= 1 || syllablesPerSecond <= 0) return 'insufficient'
+  if (syllablesPerSecond < MN_SPS_MEAN - MN_SPS_SD) return 'slow'
+  if (syllablesPerSecond > MN_SPS_MEAN + MN_SPS_SD) return 'fast'
+  return 'typical'
 }
 
 export function speechSummary(answers: AnswerResult[]) {
@@ -38,11 +42,14 @@ export function speechSummary(answers: AnswerResult[]) {
   const durationS = speech.reduce((sum, s) => sum + s.duration_s, 0)
   const words = speech.reduce((sum, s) => sum + s.word_count, 0)
   const wpm = speechS > 1 ? Math.round((words / (speechS / 60)) * 10) / 10 : 0
+  const syllables = speech.reduce((sum, s) => sum + (s.syllable_count ?? 0), 0)
+  const sps = speechS > 1 ? Math.round((syllables / speechS) * 100) / 100 : 0
   const fillers: Record<string, number> = {}
   for (const s of speech) for (const [w, n] of Object.entries(s.filler_words ?? {})) fillers[w] = (fillers[w] ?? 0) + n
   return {
     wpm,
-    pace: classifyPace(wpm, speechS),
+    sps,
+    pace: classifyPace(sps, speechS),
     pauses: speech.reduce((sum, s) => sum + s.pauses, 0),
     longPauses: speech.reduce((sum, s) => sum + s.long_pauses, 0),
     longestPause: Math.max(0, ...speech.map((s) => s.longest_pause_s)),

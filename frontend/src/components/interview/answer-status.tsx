@@ -4,7 +4,6 @@ import { useTranslations } from 'next-intl'
 import type { Analysis } from '@/hooks/useInterviewEngine'
 import type { InterviewState } from '@/types'
 
-const RECOMMENDED_SECONDS = 60
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 /** Дуусгасны дараах хүлээлтийн хувь. Сервер явцыг мэдэгддэггүй тул тооцоолсон хугацаагаар (estimate) явна. */
@@ -48,19 +47,14 @@ export function AnswerStatus({
   answerSeconds: number
   analysis: Analysis | null
 }) {
-  const t = useTranslations('interview')
   if (state === 'processing' && analysis) return <AnalysisProgress analysis={analysis} />
   if (state !== 'listening') return null
-  const over = answerSeconds >= RECOMMENDED_SECONDS
   return (
-    <div className="rounded-2xl bg-black/60 px-4 py-2 text-center text-xs backdrop-blur">
+    <div className="rounded-2xl bg-black/60 px-4 py-2 text-center backdrop-blur">
       <p className="flex items-center justify-center gap-2 text-sm font-semibold">
-        <span className={`size-2 animate-pulse rounded-full ${over ? 'bg-amber-400' : 'bg-[#d84f58]'}`} />
-        <span className={over ? 'text-amber-300' : ''}>
-          {mmss(answerSeconds)} / {mmss(RECOMMENDED_SECONDS)}
-        </span>
+        <span className="size-2 animate-pulse rounded-full bg-[#d84f58]" />
+        <span>{mmss(answerSeconds)}</span>
       </p>
-      <p className="mt-1 text-white/60">{over ? t('answerLong') : t('answerHint')}</p>
     </div>
   )
 }

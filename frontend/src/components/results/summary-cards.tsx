@@ -20,7 +20,7 @@ export function SummaryCards({ answers }: { answers: AnswerResult[] }) {
   const body = bodySummary(answers)
   const pace = {
     slow: t('paceSlow'),
-    optimal: t('paceOptimal'),
+    typical: t('paceTypical'),
     fast: t('paceFast'),
     insufficient: t('paceInsufficient'),
   }[speech.pace]
@@ -52,7 +52,7 @@ export function SummaryCards({ answers }: { answers: AnswerResult[] }) {
       <section className="card p-6">
         <h2 className="text-lg font-bold">{t('speechTitle')}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Stat label={t('wpm')} value={`${speech.wpm}`} hint={`${t('wpmUnit')} · ${pace}`} />
+          <Stat label={t('wpm')} value={`${speech.sps}`} hint={`${t('spsUnit')} · ${pace}`} />
           <Stat label={t('pauses')} value={`${speech.pauses}`} hint={t('pausesHint')} />
           <Stat label={t('longestPause')} value={`${speech.longestPause} ${t('sec')}`} />
           <Stat label={t('speechRatio')} value={`${speech.speechRatio}%`} />

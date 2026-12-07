@@ -27,7 +27,11 @@ export type SpeechMetrics = {
   filler_words: Record<string, number>;
   vad: string;
   speech_ratio_pct?: number;
-  pace_status?: "slow" | "optimal" | "fast" | "insufficient";
+  syllable_count?: number;
+  syllables_per_second?: number;
+  pauses_250ms?: number;
+  mean_pause_s?: number;
+  pace_status?: "slow" | "typical" | "fast" | "insufficient";
 };
 
 export type AnswerResult = {
