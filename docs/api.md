@@ -51,4 +51,4 @@
 
 `pace_status`: `slow` | `typical` | `fast` | `insufficient`. Монгол ярианы жишигтэй (5.36 ± 0.88 үе/сек) харьцуулсан,
 "сайн/муу" гэсэн дүгнэлт биш. `pauses` нь 1 секундээс урт, `pauses_250ms` нь 250 мс-ээс урт чимээгүй завсар.
-Босгуудын эх сурвалж: `docs/research_notes.md`.
+Босгуудын эх сурвалж: `backend/app/services/speech_metrics.py` дахь тайлбар.
