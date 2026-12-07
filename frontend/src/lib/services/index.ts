@@ -20,6 +20,3 @@ export async function analyzeCV(file: File): Promise<CVFile> {
     experience: ['Volunteer experience'],
   }
 }
-export async function generateFeedback(): Promise<void> {
-  await delay()
-}

@@ -1,3 +1,4 @@
+import type { AnswerResult } from '@/lib/api'
 export type Locale = 'mn' | 'en'
 export type InterviewState = 'idle' | 'aiSpeaking' | 'listening' | 'processing' | 'ended'
 export type Profession =
@@ -49,6 +50,7 @@ export interface InterviewSession {
   score: number
   status: 'completed' | 'inProgress'
   transcript?: TranscriptMessage[]
+  answers?: AnswerResult[]
 }
 export interface CVIssue {
   severity: 'critical' | 'warning' | 'suggestion'

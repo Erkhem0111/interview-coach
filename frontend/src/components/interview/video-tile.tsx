@@ -1,6 +1,6 @@
 'use client'
-import { useEffect, useRef } from 'react'
-import { MicOff, UserRound, VideoOff, Volume2 } from 'lucide-react'
+import { useEffect, type RefObject } from 'react'
+import { MicOff, UserRound, Volume2 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import type { InterviewState } from '@/types'
 export function UserVideo({
@@ -8,22 +8,23 @@ export function UserVideo({
   camera,
   mic,
   level,
+  videoRef,
 }: {
   stream: MediaStream | null
   camera: boolean
   mic: boolean
   level: number
+  videoRef?: RefObject<HTMLVideoElement | null>
 }) {
-  const video = useRef<HTMLVideoElement>(null)
   const t = useTranslations('interview')
   useEffect(() => {
-    if (video.current) video.current.srcObject = stream
-  }, [stream, camera])
+    if (videoRef?.current) videoRef.current.srcObject = stream
+  }, [stream, camera, videoRef])
   return (
     <div className="relative flex aspect-video min-h-28 items-center justify-center overflow-hidden rounded-2xl bg-[#383a48] text-white">
       {stream && camera ? (
         <video
-          ref={video}
+          ref={videoRef}
           autoPlay
           muted
           playsInline
@@ -60,6 +61,7 @@ export function Interviewer({ state }: { state: InterviewState }) {
       <div
         className={`flex size-40 items-center justify-center rounded-full border-4 bg-[#d8d6f2] text-[#6258d8] shadow-xl sm:size-52 ${state === 'aiSpeaking' ? 'animate-pulse border-[#aaa3ff]' : 'border-[#777789]'}`}
       >
+        {/* eslint-disable-next-line @next/next/no-img-element -- зураг байхгүй бол placeholder icon харуулна */}
         <img
           src="/interviewer.png"
           alt=""

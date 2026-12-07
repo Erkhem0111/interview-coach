@@ -1,117 +1,253 @@
 'use client'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { InterviewState, TranscriptMessage, Profession, InterviewType } from '@/types'
-import { roleQuestionsMn } from '@/lib/mock/role-questions.mn'
-import { roleQuestionsEn } from '@/lib/mock/role-questions.en'
-import { questionsMn, answerMn } from '@/lib/mock/questions.mn'
-import { questionsEn, answerEn } from '@/lib/mock/questions.en'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { getQuestions, speak, submitAnswer, type AnswerResult, type Question } from '@/lib/api'
+import { useBodyLanguage } from '@/hooks/useBodyLanguage'
+import type { InterviewState, TranscriptMessage } from '@/types'
 
+type Action = 'answer' | 'skip' | 'end' | 'done'
+type Phase = 'idle' | 'ask' | 'listen' | 'submit'
+export type EngineError = { code: 'noMic' | 'tooShort' | 'questions' | 'answer'; detail?: string }
+
+const MIN_ANSWER_MS = 1500
+
+// Зөвхөн аудио бичнэ. Видео серверт явахгүй.
+function pickMime(): { mime: string; ext: string } {
+  const options = [
+    { mime: 'audio/webm;codecs=opus', ext: 'webm' },
+    { mime: 'audio/webm', ext: 'webm' },
+    { mime: 'audio/mp4', ext: 'mp4' }, // Safari
+  ]
+  return options.find((o) => MediaRecorder.isTypeSupported(o.mime)) ?? { mime: '', ext: 'webm' }
+}
+
+function startRecording(stream: MediaStream | null) {
+  const tracks = stream?.getAudioTracks() ?? []
+  if (!tracks.length) return null
+  const { mime, ext } = pickMime()
+  const rec = new MediaRecorder(new MediaStream(tracks), mime ? { mimeType: mime } : undefined)
+  const chunks: Blob[] = []
+  rec.ondataavailable = (e) => {
+    if (e.data.size) chunks.push(e.data)
+  }
+  const stopped = new Promise<Blob>((resolve) => {
+    rec.onstop = () => resolve(new Blob(chunks, { type: mime || 'audio/webm' }))
+  })
+  rec.start()
+  return {
+    ext,
+    stop: () => {
+      if (rec.state !== 'inactive') rec.stop()
+      return stopped
+    },
+  }
+}
+
+const message = (role: 'ai' | 'user', text: string): TranscriptMessage => ({
+  id: crypto.randomUUID(),
+  role,
+  text,
+  timestamp: new Date().toISOString(),
+})
+
+/**
+ * Жинхэнэ ярилцлагын урсгал (backend-тэй холбогдсон):
+ * GET /questions → асуулт бүрт POST /tts (Сараа ярина) → хэрэглэгч хариулна (аудио бичлэг + MediaPipe)
+ * → "Хариулт дуусгах" → POST /answer (STT + хурд + STAR) → дараагийн асуулт.
+ */
 export function useInterviewEngine(
-  language: 'mn' | 'en',
-  audioLevel = 0,
-  profession: Profession = 'general',
-  type: InterviewType = 'mixed',
+  stream: MediaStream | null,
+  videoRef: RefObject<HTMLVideoElement | null>,
+  count = 5,
 ) {
-  const questions = useMemo(() => {
-    const base = language === 'mn' ? questionsMn : questionsEn
-    const role = (language === 'mn' ? roleQuestionsMn : roleQuestionsEn)[profession]
-    if (type === 'behavioral') return base
-    return type === 'role'
-      ? [base[0], role[0], base[2], role[1], base[3], role[0], base[6], base[7]]
-      : [base[0], base[1], base[2], role[0], base[3], base[4], role[1], base[7]]
-  }, [language, profession, type])
-  const answer = language === 'mn' ? answerMn : answerEn
   const [state, setState] = useState<InterviewState>('idle')
-  const [index, setIndex] = useState(0)
   const [transcript, setTranscript] = useState<TranscriptMessage[]>([])
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [index, setIndex] = useState(0)
+  const [answers, setAnswers] = useState<AnswerResult[]>([])
+  const [error, setError] = useState<EngineError | null>(null)
+  const body = useBodyLanguage(videoRef)
+
+  const streamRef = useRef(stream)
+  const bodyRef = useRef(body)
+  useEffect(() => {
+    streamRef.current = stream
+    bodyRef.current = body
+  })
+
   const active = useRef(false)
-  const clear = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current)
+  const phase = useRef<Phase>('idle')
+  const resolver = useRef<((a: Action) => void) | null>(null)
+  const skipRequested = useRef(false)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+
+  const go = useCallback((s: InterviewState) => setState(s), [])
+  const settle = useCallback((a: Action) => {
+    const r = resolver.current
+    resolver.current = null
+    r?.(a)
   }, [])
-  const message = useCallback(
-    (role: 'ai' | 'user', text: string): TranscriptMessage => ({
-      id: crypto.randomUUID(),
-      role,
-      text,
-      timestamp: new Date().toISOString(),
-    }),
+  const wait = useCallback(
+    () =>
+      new Promise<Action>((resolve) => {
+        if (!active.current) return resolve('end')
+        if (skipRequested.current) {
+          skipRequested.current = false
+          return resolve('skip')
+        }
+        resolver.current = resolve
+      }),
     [],
   )
-  const run = useCallback(
-    (i: number) => {
-      clear()
-      if (!active.current) return
-      if (i >= questions.length) {
-        active.current = false
-        setState('ended')
-        return
+
+  const ask = useCallback(
+    async (text: string): Promise<Action> => {
+      phase.current = 'ask'
+      go('processing')
+      let url: string | null = null
+      try {
+        url = await speak(text)
+      } catch (e) {
+        console.warn('TTS алдаа:', e) // TTS унасан ч асуултыг текстээр харуулж үргэлжилнэ
       }
-      setIndex(i)
-      setState('processing')
-      timer.current = setTimeout(() => {
-        if (!active.current) return
-        setTranscript((old) => [...old, message('ai', questions[i])])
-        setState('aiSpeaking')
-        timer.current = setTimeout(() => {
-          if (!active.current) return
-          setState('listening')
-          const words = answer.split(' ')
-          const id = crypto.randomUUID()
-          let count = 0
-          setTranscript((old) => [
-            ...old,
-            { id, role: 'user', text: '', timestamp: new Date().toISOString() },
-          ])
-          const stream = () => {
-            if (!active.current) return
-            count += 1
-            setTranscript((old) =>
-              old.map((item) =>
-                item.id === id ? { ...item, text: words.slice(0, count).join(' ') } : item,
-              ),
-            )
-            if (count < words.length) timer.current = setTimeout(stream, 180)
-            else {
-              setState('processing')
-              // eslint-disable-next-line react-hooks/immutability -- рекурс: run дуудагдах үед аль хэдийн зарлагдсан. Backend холбохдоо энэ hook-ийг дахин бичнэ.
-              timer.current = setTimeout(() => run(i + 1), 1400)
-            }
-          }
-          timer.current = setTimeout(stream, 700)
-        }, 3000)
-      }, 900)
+      if (!active.current) return 'end'
+      if (skipRequested.current) {
+        skipRequested.current = false
+        return 'skip'
+      }
+      if (!url) return 'done'
+      const audio = new Audio(url)
+      audioRef.current = audio
+      audio.onended = () => settle('done')
+      audio.onerror = () => settle('done')
+      go('aiSpeaking')
+      try {
+        await audio.play()
+      } catch {
+        audioRef.current = null
+        return 'done'
+      }
+      const action = await wait()
+      audio.pause()
+      audioRef.current = null
+      URL.revokeObjectURL(url)
+      return action
     },
-    [answer, clear, message, questions],
+    [go, settle, wait],
   )
-  const start = useCallback(() => {
+
+  const listen = useCallback(
+    async (q: Question): Promise<Action> => {
+      phase.current = 'listen'
+      for (;;) {
+        const rec = startRecording(streamRef.current)
+        if (!rec) {
+          setError({ code: 'noMic' })
+          go('listening')
+          const a = await wait()
+          if (a === 'answer') continue
+          return a
+        }
+        const startedAt = Date.now()
+        go('listening')
+        bodyRef.current.start()
+        const action = await wait()
+        const blob = await rec.stop()
+        const bodyLanguage = bodyRef.current.stop()
+        if (action !== 'answer') return action
+        if (Date.now() - startedAt < MIN_ANSWER_MS) {
+          setError({ code: 'tooShort' })
+          continue
+        }
+        phase.current = 'submit'
+        go('processing')
+        try {
+          const res = await submitAnswer(q.text, blob, rec.ext, bodyLanguage)
+          if (!active.current) return 'end'
+          setTranscript((old) => [...old, message('user', res.stt.text || '—')])
+          setAnswers((old) => [...old, res])
+          return 'answer'
+        } catch (e) {
+          if (!active.current) return 'end'
+          setError({ code: 'answer', detail: e instanceof Error ? e.message : String(e) })
+          phase.current = 'listen' // алдаа гарвал дахин хариулж болно
+        }
+      }
+    },
+    [go, wait],
+  )
+
+  const start = useCallback(async () => {
+    if (active.current) return
     active.current = true
+    skipRequested.current = false
     setTranscript([])
-    run(0)
-  }, [run])
-  const stop = useCallback(() => {
-    active.current = false
-    clear()
-    setState('ended')
-  }, [clear])
-  const skip = useCallback(() => {
-    if (active.current) run(index + 1)
-  }, [index, run])
-  useEffect(
-    () => () => {
+    setAnswers([])
+    setError(null)
+    setIndex(0)
+    phase.current = 'ask'
+    go('processing')
+    void bodyRef.current.init() // MediaPipe-ийг ард нь ачаална. Бүтэлгүйтвэл биеийн хэлэмжгүйгээр үргэлжилнэ.
+    let qs: Question[]
+    try {
+      qs = await getQuestions(count)
+    } catch (e) {
+      if (active.current) {
+        active.current = false
+        setError({ code: 'questions', detail: e instanceof Error ? e.message : String(e) })
+        go('ended')
+      }
+      return
+    }
+    if (!active.current) return
+    setQuestions(qs)
+    for (let i = 0; i < qs.length && active.current; i++) {
+      setIndex(i)
+      setTranscript((old) => [...old, message('ai', qs[i].text)])
+      let action = await ask(qs[i].text)
+      if (action === 'end') break
+      if (action === 'skip') continue
+      action = await listen(qs[i])
+      if (action === 'end') break
+    }
+    if (active.current) {
       active.current = false
-      clear()
-    },
-    [clear],
-  )
+      phase.current = 'idle'
+      go('ended')
+    }
+  }, [ask, count, go, listen])
+
+  const stop = useCallback(() => {
+    if (!active.current) return
+    active.current = false
+    phase.current = 'idle'
+    audioRef.current?.pause()
+    settle('end')
+    go('ended')
+  }, [go, settle])
+
+  const finishAnswer = useCallback(() => {
+    if (phase.current === 'listen' && resolver.current) settle('answer')
+  }, [settle])
+
+  const skip = useCallback(() => {
+    if (phase.current !== 'ask' && phase.current !== 'listen') return
+    if (resolver.current) settle('skip')
+    else skipRequested.current = true
+  }, [settle])
+
+  useEffect(() => stop, [stop]) // нүүрийг орхиход бүх зүйлийг зогсооно
+
   return {
     state,
     transcript,
+    answers,
+    error,
+    bodyStatus: body.status,
     currentQuestion: questions[index],
-    progress: { current: index + 1, total: questions.length },
+    progress: { current: Math.min(index + 1, questions.length || count), total: questions.length || count },
     start,
-    stop,
+    finishAnswer,
     skip,
-    audioLevel,
+    stop,
   }
 }

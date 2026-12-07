@@ -1,6 +1,7 @@
 'use client'
 import {
   Captions,
+  Check,
   MessageSquareText,
   Mic,
   MicOff,
@@ -14,9 +15,11 @@ export function Controls({
   camera,
   mic,
   captions,
+  canFinish,
   toggleCamera,
   toggleMic,
   toggleCaptions,
+  finish,
   skip,
   end,
   transcript,
@@ -24,9 +27,11 @@ export function Controls({
   camera: boolean
   mic: boolean
   captions: boolean
+  canFinish: boolean
   toggleCamera: () => void
   toggleMic: () => void
   toggleCaptions: () => void
+  finish: () => void
   skip: () => void
   end: () => void
   transcript: () => void
@@ -41,6 +46,14 @@ export function Controls({
   ]
   return (
     <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-[#292a35] p-2 text-white shadow-xl">
+      <button
+        onClick={finish}
+        disabled={!canFinish}
+        className="flex min-h-11 items-center gap-2 rounded-xl bg-[#6258d8] px-4 text-sm font-semibold hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <Check size={18} />
+        {t('finishAnswer')}
+      </button>
       {buttons.map(({ name, icon: Icon, click, active }) => (
         <button
           key={name}

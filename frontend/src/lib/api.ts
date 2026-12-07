@@ -26,6 +26,8 @@ export type SpeechMetrics = {
   longest_pause_s: number;
   filler_words: Record<string, number>;
   vad: string;
+  speech_ratio_pct?: number;
+  pace_status?: "slow" | "optimal" | "fast" | "insufficient";
 };
 
 export type AnswerResult = {

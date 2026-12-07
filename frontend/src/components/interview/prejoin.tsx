@@ -31,7 +31,7 @@ export function Prejoin({
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center gap-8 px-4 py-10 text-white">
       <div className="text-center">
-        <p className="text-sm font-semibold text-[#aaa3ff]">MockMate · {t('mock')}</p>
+        <p className="text-sm font-semibold text-[#aaa3ff]">MockMate</p>
         <h1 className="mt-3 text-3xl font-bold">{t('preTitle')}</h1>
         <p className="mt-2 text-sm text-white/60">{t('preText')}</p>
       </div>

@@ -1,44 +1,70 @@
 'use client'
 import { useTranslations } from 'next-intl'
-import type { TranscriptMessage } from '@/types'
+import type { AnswerResult } from '@/lib/api'
+import { STAR_KEYS, starOf } from '@/lib/results'
 
-export function QuestionFeedback({
-  messages,
-  sample,
-}: {
-  messages: TranscriptMessage[]
-  sample: string
-}) {
+function Dots({ value }: { value: number }) {
+  return (
+    <span className="inline-flex gap-1" aria-label={`${value} / 2`}>
+      {[0, 1].map((i) => (
+        <span key={i} className={`h-2.5 w-6 rounded ${i < value ? 'bg-primary' : 'bg-secondary'}`} />
+      ))}
+    </span>
+  )
+}
+
+export function QuestionFeedback({ answers }: { answers: AnswerResult[] }) {
   const t = useTranslations('results')
-  const questions = messages.filter((message) => message.role === 'ai')
   return (
     <section className="card p-6">
       <h2 className="text-lg font-bold">{t('questions')}</h2>
       <div className="mt-4 flex flex-col">
-        {questions.map((question, index) => {
-          const position = messages.findIndex((item) => item.id === question.id)
-          const answer = messages.slice(position + 1).find((item) => item.role === 'user')
-          const next = messages.slice(position + 1).findIndex((item) => item.role === 'ai')
-          const isAnswer = answer && (next === -1 || messages.indexOf(answer) < position + 1 + next)
+        {answers.map((item, index) => {
+          const star = starOf(item)
+          const error = item.evaluation && 'error' in item.evaluation ? item.evaluation.error : null
           return (
-            <details key={question.id} className="border-b border-border py-4 last:border-0">
+            <details key={index} className="border-b border-border py-4 last:border-0">
               <summary className="cursor-pointer font-semibold">
-                {index + 1}. {question.text}
+                {index + 1}. {item.question}
+                {star && (
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    {star.total} / {star.max_total}
+                  </span>
+                )}
               </summary>
-              <div className="mt-4 grid gap-4 text-sm leading-6 sm:grid-cols-2">
+              <div className="mt-4 grid gap-5 text-sm leading-6 lg:grid-cols-2">
                 <div>
-                  <p className="font-semibold">{t('answer')}</p>
-                  <p className="mt-1 text-muted-foreground">
-                    {isAnswer && answer.text ? answer.text : '—'}
+                  <p className="font-semibold">{t('yourAnswer')}</p>
+                  <p className="mt-1 text-muted-foreground">{item.stt.text || t('noAnswer')}</p>
+                  <p className="mt-4 text-xs text-muted-foreground">
+                    {t('wpm')}: {item.speech.words_per_minute} · {t('pauses')}: {item.speech.pauses}
+                    {item.body_language &&
+                      item.body_language.frames > 0 &&
+                      ` · ${t('eyeContact')}: ${item.body_language.eye_contact_pct}%`}
                   </p>
-                  <p className="mt-4 font-semibold">{t('sample')}</p>
-                  <p className="mt-1 text-muted-foreground">{sample}</p>
                 </div>
                 <div>
-                  <p className="font-semibold text-primary">{t('strength')}</p>
-                  <p className="mt-1 text-muted-foreground">{t('strengthText')}</p>
-                  <p className="mt-3 font-semibold">{t('improve')}</p>
-                  <p className="mt-1 text-muted-foreground">{t('improveText')}</p>
+                  {star ? (
+                    <div className="flex flex-col gap-3">
+                      {STAR_KEYS.map((key) => (
+                        <div key={key}>
+                          <div className="flex items-center gap-3">
+                            <span className="w-36 shrink-0 font-semibold">{t(key)}</span>
+                            <Dots value={star.star[key].score} />
+                          </div>
+                          <p className="text-muted-foreground">{star.star[key].comment}</p>
+                        </div>
+                      ))}
+                      <p className="rounded-xl bg-accent p-3">
+                        <span className="font-semibold text-primary">{t('improve')}: </span>
+                        {star.improvement}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground">
+                      {error ? `${t('evalError')}: ${error}` : t('evalNone')}
+                    </p>
+                  )}
                 </div>
               </div>
             </details>

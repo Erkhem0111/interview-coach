@@ -1,14 +1,15 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { Signal, Sparkles, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { useApp } from '@/components/layout/providers'
 import { useMediaStream } from '@/hooks/useMediaStream'
 import { useAudioLevel } from '@/hooks/useAudioLevel'
 import { useInterviewEngine } from '@/hooks/useInterviewEngine'
 import { useCallTimer } from '@/hooks/useCallTimer'
-import { generateFeedback } from '@/lib/services'
+import { overallScore } from '@/lib/results'
 import { Prejoin } from './prejoin'
 import { Interviewer, UserVideo } from './video-tile'
 import { Transcript } from './transcript'
@@ -16,37 +17,52 @@ import { Controls } from './controls'
 export function InterviewRoom() {
   const t = useTranslations('interview')
   const c = useTranslations('common')
-  const p = useTranslations('profession')
   const locale = useLocale()
   const router = useRouter()
   const { setup, addSession, settings } = useApp()
   const media = useMediaStream(settings.defaultCamera, settings.defaultMic)
   const audio = useAudioLevel(media.stream)
-  const engine = useInterviewEngine(setup.language, audio.level, setup.profession, setup.type)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const engine = useInterviewEngine(media.stream, videoRef)
   const [joined, setJoined] = useState(false)
   const [captions, setCaptions] = useState(settings.captions)
   const [showTranscript, setShowTranscript] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const timer = useCallTimer(joined && engine.state !== 'ended')
+  const joinedAt = useRef(0)
+  const saved = useRef(false)
+  const { error } = engine
   useEffect(() => {
-    if (engine.state !== 'ended') return
-    let active = true
-    void generateFeedback().then(() => {
-      if (active) {
-        addSession({
-          ...setup,
-          status: 'completed',
-          date: new Date().toISOString(),
-          score: 82,
-          transcript: engine.transcript,
-        })
-        router.push(`/${locale}/results/${setup.id}`)
-      }
-    })
-    return () => {
-      active = false
+    if (!error) return
+    const text = {
+      noMic: t('errNoMic'),
+      tooShort: t('errTooShort'),
+      questions: t('errQuestions'),
+      answer: t('errAnswer'),
+    }[error.code]
+    toast.error(error.detail ? `${text} (${error.detail})` : text)
+  }, [error, t])
+  useEffect(() => {
+    if (engine.state !== 'ended' || saved.current) return
+    saved.current = true
+    if (engine.answers.length === 0) {
+      toast.error(t('noAnswers'))
+      router.replace(`/${locale}/upload`)
+      return
     }
-  }, [engine.state])
+    const id = crypto.randomUUID()
+    addSession({
+      ...setup,
+      id,
+      status: 'completed',
+      date: new Date().toISOString(),
+      duration: Math.max(1, Math.round((Date.now() - joinedAt.current) / 60000)),
+      score: overallScore(engine.answers),
+      transcript: engine.transcript,
+      answers: engine.answers,
+    })
+    router.push(`/${locale}/results/${id}`)
+  }, [engine.state, engine.answers, engine.transcript, addSession, setup, router, locale, t])
   if (!joined)
     return (
       <div className="min-h-screen bg-[#1e1f29]">
@@ -55,8 +71,9 @@ export function InterviewRoom() {
           level={audio.level}
           join={() => {
             void audio.initialize()
+            joinedAt.current = Date.now()
             setJoined(true)
-            engine.start()
+            void engine.start()
           }}
         />
       </div>
@@ -75,13 +92,17 @@ export function InterviewRoom() {
         <div>
           <p className="text-sm font-bold">{t('title')}</p>
           <p className="mt-1 text-xs text-white/50">
-            {p(setup.profession)} · {t('mock')}
+            {engine.currentQuestion?.category ?? ''}
+            {engine.bodyStatus === 'loading' && ` · ${t('bodyLoading')}`}
+            {engine.bodyStatus === 'error' && ` · ${t('bodyError')}`}
           </p>
         </div>
         <div className="flex items-center gap-4 text-xs text-white/70">
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-[#d84f58]" /> REC
-          </span>
+          {engine.state === 'listening' && (
+            <span className="flex items-center gap-1.5">
+              <span className="size-2 animate-pulse rounded-full bg-[#d84f58]" /> REC
+            </span>
+          )}
           <span>{timer}</span>
           <span>{t('question', engine.progress)}</span>
           <Signal size={16} />
@@ -96,6 +117,7 @@ export function InterviewRoom() {
               camera={media.camera}
               mic={media.mic}
               level={audio.level}
+              videoRef={videoRef}
             />
           </div>
           {captions && engine.transcript.at(-1)?.text && (
@@ -113,9 +135,11 @@ export function InterviewRoom() {
           camera={media.camera}
           mic={media.mic}
           captions={captions}
+          canFinish={engine.state === 'listening'}
           toggleCamera={media.toggleCamera}
           toggleMic={media.toggleMic}
           toggleCaptions={() => setCaptions(!captions)}
+          finish={engine.finishAnswer}
           skip={engine.skip}
           end={() => setConfirm(true)}
           transcript={() => setShowTranscript(true)}

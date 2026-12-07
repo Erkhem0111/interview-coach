@@ -29,8 +29,15 @@
     "generating": "Generating your feedback...",
     "generatingDesc": "We're reviewing your answers and preparing your personalized tips.",
     "connected": "Connected",
-    "mock": "MOCK INTERVIEW",
     "device": "Device",
-    "captionsOn": "Toggle captions"
+    "captionsOn": "Toggle captions",
+    "finishAnswer": "Finish answer",
+    "errNoMic": "No microphone found. Turn it on and try again.",
+    "errTooShort": "Your answer was too short. Please try again.",
+    "errQuestions": "Could not load questions. Check that the backend is running.",
+    "errAnswer": "Could not process your answer. Please answer again.",
+    "noAnswers": "No answers were recorded, so there are no results.",
+    "bodyLoading": "loading body-language model",
+    "bodyError": "body language unavailable, speech will still be evaluated"
   }
 }
