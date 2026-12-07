@@ -1,5 +1,6 @@
 """Аудио хөрвүүлэлт. Браузерын webm/ogg/mp4 бичлэгийг 16 kHz моно wav болгоно (ffmpeg хэрэгтэй)."""
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -15,9 +16,15 @@ def to_wav16k(src: str | Path) -> Path:
     """Ямар ч аудио/видео файлыг 16 kHz моно wav болгож, түр файлын замыг буцаана."""
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg олдсонгүй. README-ийн дагуу ffmpeg суулгана уу.")
-    dst = Path(tempfile.mkstemp(suffix=".wav")[1])
+    fd, name = tempfile.mkstemp(suffix=".wav")
+    os.close(fd)  # Windows: fd нээлттэй бол ffmpeg бичих, дараа нь unlink() хийх боломжгүй
+    dst = Path(name)
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE), str(dst)]
-    subprocess.run(cmd, check=True)
+    try:
+        subprocess.run(cmd, check=True, capture_output=True)
+    except subprocess.CalledProcessError as e:
+        Path(dst).unlink(missing_ok=True)
+        raise RuntimeError("Бичлэг хоосон эсвэл хэт богино байна. Дахин ярьж үзнэ үү.") from e
     return dst
 
 

@@ -15,7 +15,13 @@ def _pipeline():
     from transformers import pipeline
 
     device = 0 if torch.cuda.is_available() else -1
-    return pipeline("automatic-speech-recognition", model=settings.stt_model, device=device)
+    pipe = pipeline("automatic-speech-recognition", model=settings.stt_model, device=device)
+    # transformers 5.x: generation_config.eos_token_id жагсаалт ([50257]) байвал Whisper-ийн
+    # timestamp processor "slice indices must be integers" гээд унадаг. Нэг тоо болгоно.
+    eos = pipe.model.generation_config.eos_token_id
+    if isinstance(eos, (list, tuple)) and len(eos) == 1:
+        pipe.model.generation_config.eos_token_id = eos[0]
+    return pipe
 
 
 def transcribe(wav_path: str) -> dict:

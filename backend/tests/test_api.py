@@ -81,7 +81,9 @@ def test_fillers_and_words():
     assert speech_metrics.count_words("Өдөр бүр шинэ зүйл сурдаг") == 5
 
 
-def test_pauses_and_wpm_with_energy_vad():
+def test_pauses_and_wpm_with_energy_vad(monkeypatch):
+    # Silero суусан машинд ч energy VAD-ийг шалгахын тулд Silero-г унтраана.
+    monkeypatch.setattr(speech_metrics, "_silero_segments", lambda audio, sr: None)
     sr = 16_000
     t = np.arange(sr) / sr
     tone = (0.5 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)

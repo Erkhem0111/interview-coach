@@ -4,6 +4,7 @@
 """
 
 import json
+import os
 import random
 import shutil
 import tempfile
@@ -23,10 +24,11 @@ QUESTIONS = json.loads((Path(__file__).resolve().parent.parent / "data" / "quest
 
 def _save_upload(upload: UploadFile) -> Path:
     suffix = Path(upload.filename or "").suffix or ".bin"
-    tmp = Path(tempfile.mkstemp(suffix=suffix)[1])
-    with tmp.open("wb") as f:
+    fd, name = tempfile.mkstemp(suffix=suffix)
+    # mkstemp нээлттэй fd буцаадаг. Хаахгүй бол Windows дээр unlink() PermissionError өгнө.
+    with os.fdopen(fd, "wb") as f:
         shutil.copyfileobj(upload.file, f)
-    return tmp
+    return Path(name)
 
 
 def _run(fn, *args):
