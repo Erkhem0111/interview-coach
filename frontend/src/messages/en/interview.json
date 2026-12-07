@@ -35,12 +35,16 @@
     "errNoMic": "No microphone found. Turn it on and try again.",
     "errTooShort": "Your answer was too short. Please try again.",
     "errQuestions": "Could not load questions. Check that the backend is running.",
+    "errNoSpeech": "No speech detected. Check your microphone and answer again.",
+    "statusPreparing": "Preparing the question…",
+    "statusAsking": "Sara is asking. Please listen",
+    "statusYourTurn": "Your turn · recording",
+    "analyzingProgress": "{percent}% · ≈ {seconds} sec left",
     "errAnswer": "Could not process your answer. Please answer again.",
     "noAnswers": "No answers were recorded, so there are no results.",
     "bodyLoading": "loading body-language model",
     "bodyError": "body language unavailable, speech will still be evaluated",
     "analyzing": "Analyzing your answer",
-    "analyzingLeft": "≈ {seconds} sec left",
     "analyzingLong": "Taking a bit longer, please wait"
   }
 }

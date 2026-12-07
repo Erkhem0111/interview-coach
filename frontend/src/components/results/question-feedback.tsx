@@ -55,10 +55,29 @@ export function QuestionFeedback({ answers }: { answers: AnswerResult[] }) {
                           <p className="text-muted-foreground">{star.star[key].comment}</p>
                         </div>
                       ))}
+                      {star.strength && (
+                        <p className="rounded-xl bg-secondary p-3">
+                          <span className="font-semibold">{t('strength')}: </span>
+                          {star.strength}
+                        </p>
+                      )}
                       <p className="rounded-xl bg-accent p-3">
                         <span className="font-semibold text-primary">{t('improve')}: </span>
                         {star.improvement}
                       </p>
+                      {star.example_answer && (
+                        <div className="rounded-xl border border-border p-3">
+                          <p className="font-semibold">{t('exampleTitle')}</p>
+                          <p className="mt-1">{star.example_answer}</p>
+                          <p className="mt-2 text-xs text-muted-foreground">{t('exampleNote')}</p>
+                        </div>
+                      )}
+                      {star.follow_up && (
+                        <p className="text-muted-foreground">
+                          <span className="font-semibold text-foreground">{t('followUp')}: </span>
+                          {star.follow_up}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <p className="text-muted-foreground">

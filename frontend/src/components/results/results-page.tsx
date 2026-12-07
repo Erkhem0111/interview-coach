@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { ArrowRight, RotateCcw } from 'lucide-react'
 import { useApp } from '@/components/layout/providers'
 import { LocalDate } from '@/components/history/local-date'
-import { starOf } from '@/lib/results'
+import { STAR_KEYS, starAverages, starOf } from '@/lib/results'
 import { QuestionFeedback } from './question-feedback'
 import { SummaryCards } from './summary-cards'
 
@@ -29,6 +29,14 @@ export function ResultsPage({ id }: { id: string }) {
   const evals = answers.map(starOf).filter((e) => e !== null)
   const points = evals.reduce((sum, e) => sum + e.total, 0)
   const maxPoints = evals.reduce((sum, e) => sum + e.max_total, 0)
+  const avgs = starAverages(answers)
+  const weakest = avgs ? STAR_KEYS.reduce((a, b) => (avgs[b] < avgs[a] ? b : a)) : null
+  const tips = {
+    situation: t('tipSituation'),
+    task: t('tipTask'),
+    action: t('tipAction'),
+    result: t('tipResult'),
+  }
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-7">
       <div>
@@ -51,7 +59,21 @@ export function ResultsPage({ id }: { id: string }) {
           <h2 className="mt-4 text-xl font-bold">
             {maxPoints > 0 ? `${t('points')}: ${points} / ${maxPoints}` : t('evalNone')}
           </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">{t('summary')}</p>
+          {avgs && weakest && (
+            <div className="mt-3 text-sm leading-6">
+              <p className="font-semibold">{t('focusTitle')}</p>
+              {avgs[weakest] >= 1.5 ? (
+                <p className="text-muted-foreground">{t('focusAllGood')}</p>
+              ) : (
+                <>
+                  <p className="text-muted-foreground">
+                    {t('focusLine', { part: t(weakest), avg: avgs[weakest].toFixed(1) })}
+                  </p>
+                  <p className="text-muted-foreground">{tips[weakest]}</p>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </section>
       <SummaryCards answers={answers} />

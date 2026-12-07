@@ -46,14 +46,22 @@ MOCK_SPEECH = {
     "pauses": 4, "long_pauses": 1, "longest_pause_s": 2.4, "filler_words": {"тэгээд": 3}, "vad": "mock",
 }
 
+MIN_SPEECH_S = 1.0  # үүнээс бага яриа илрэхгүй бол STT дуудахгүй
+
 
 def _transcribe_with_metrics(path: Path) -> dict:
     if settings.use_mocks:
         return {"stt": stt_service.transcribe(""), "speech": MOCK_SPEECH}
     wav = _run(audio.to_wav16k, path)
     try:
-        stt = _run(stt_service.transcribe, str(wav))
         samples, sr = audio.load_wav(wav)
+        # Чимээгүй бичлэгт Whisper үг зохиодог (hallucination). Яриа байгаа эсэхийг VAD-аар эхлээд шалгана.
+        if speech_metrics.compute(samples, sr, "")["speech_s"] < MIN_SPEECH_S:
+            return {
+                "stt": {"text": "", "model": settings.stt_model, "no_speech": True},
+                "speech": speech_metrics.compute(samples, sr, ""),
+            }
+        stt = _run(stt_service.transcribe, str(wav))
         return {"stt": stt, "speech": speech_metrics.compute(samples, sr, stt["text"])}
     finally:
         wav.unlink(missing_ok=True)

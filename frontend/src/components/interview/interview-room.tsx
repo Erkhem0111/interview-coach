@@ -8,7 +8,6 @@ import { useApp } from '@/components/layout/providers'
 import { useMediaStream } from '@/hooks/useMediaStream'
 import { useAudioLevel } from '@/hooks/useAudioLevel'
 import { useInterviewEngine } from '@/hooks/useInterviewEngine'
-import { useCallTimer } from '@/hooks/useCallTimer'
 import { overallScore } from '@/lib/results'
 import { Prejoin } from './prejoin'
 import { Interviewer, UserVideo } from './video-tile'
@@ -29,7 +28,6 @@ export function InterviewRoom() {
   const [captions, setCaptions] = useState(settings.captions)
   const [showTranscript, setShowTranscript] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  const timer = useCallTimer(joined && engine.state !== 'ended')
   const joinedAt = useRef(0)
   const saved = useRef(false)
   const { error } = engine
@@ -38,6 +36,7 @@ export function InterviewRoom() {
     const text = {
       noMic: t('errNoMic'),
       tooShort: t('errTooShort'),
+      noSpeech: t('errNoSpeech'),
       questions: t('errQuestions'),
       answer: t('errAnswer'),
     }[error.code]
@@ -99,12 +98,6 @@ export function InterviewRoom() {
           </p>
         </div>
         <div className="flex items-center gap-4 text-xs text-white/70">
-          {engine.state === 'listening' && (
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 animate-pulse rounded-full bg-[#d84f58]" /> REC
-            </span>
-          )}
-          <span>{timer}</span>
           <span>{t('question', engine.progress)}</span>
           <Signal size={16} />
         </div>

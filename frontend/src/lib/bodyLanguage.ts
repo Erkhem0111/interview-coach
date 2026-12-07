@@ -77,7 +77,20 @@ export function summarize(obs: FrameObservation[]): BodyLanguage {
   };
 }
 
+/** MediaPipe мэдээллийн мөрөө (INFO: ...) console.error-оор гаргадаг тул Next-ийн алдааны цонх нээгддэг. Зөвхөн тэр мөрийг шүүнэ. */
+let infoFiltered = false;
+function filterMediaPipeInfo() {
+  if (infoFiltered || typeof window === "undefined") return;
+  infoFiltered = true;
+  const original = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    if (typeof args[0] === "string" && args[0].startsWith("INFO:")) return;
+    original(...args);
+  };
+}
+
 export async function createFaceLandmarker(): Promise<FaceLandmarker> {
+  filterMediaPipeInfo();
   const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision");
   const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
   return FaceLandmarker.createFromOptions(fileset, {

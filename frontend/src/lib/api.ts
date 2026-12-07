@@ -12,7 +12,10 @@ export type Evaluation = {
   star: Record<StarKey, { score: number; comment: string }>;
   total: number;
   max_total: number;
+  strength?: string;
   improvement: string;
+  example_answer?: string;
+  follow_up?: string;
   summary: string;
 };
 
@@ -36,7 +39,7 @@ export type SpeechMetrics = {
 
 export type AnswerResult = {
   question: string;
-  stt: { text: string; model: string };
+  stt: { text: string; model: string; no_speech?: boolean };
   speech: SpeechMetrics;
   evaluation: Evaluation | { error: string } | null;
   body_language: BodyLanguage | null;

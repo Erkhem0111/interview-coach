@@ -6,7 +6,7 @@ import type { InterviewState, TranscriptMessage } from '@/types'
 
 type Action = 'answer' | 'skip' | 'end' | 'done'
 type Phase = 'idle' | 'ask' | 'listen' | 'submit'
-export type EngineError = { code: 'noMic' | 'tooShort' | 'questions' | 'answer'; detail?: string }
+export type EngineError = { code: 'noMic' | 'tooShort' | 'noSpeech' | 'questions' | 'answer'; detail?: string }
 /** Хариулт илгээсний дараах хүлээлт. estimate нь тооцоолол (сек): STT ≈ аудионы урттай тэнцүү + Gemini ~15 сек. */
 export type Analysis = { startedAt: number; estimate: number }
 
@@ -170,7 +170,12 @@ export function useInterviewEngine(
         try {
           const res = await submitAnswer(q.text, blob, rec.ext, bodyLanguage)
           if (!active.current) return 'end'
-          setTranscript((old) => [...old, message('user', res.stt.text || '—')])
+          if (res.stt.no_speech || !res.stt.text.trim()) {
+            setError({ code: 'noSpeech' }) // дуу алга: дүгнэлт хийхгүй, дахин хариулуулна
+            phase.current = 'listen'
+            continue
+          }
+          setTranscript((old) => [...old, message('user', res.stt.text)])
           setAnswers((old) => [...old, res])
           return 'answer'
         } catch (e) {
