@@ -1,0 +1,17 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "upload": "New interview",
+    "history": "Interview history",
+    "settings": "Settings",
+    "workspace": "MY WORKSPACE",
+    "account": "ACCOUNT",
+    "help": "Need a hand?",
+    "helpText": "We're always here to help you.",
+    "helpLink": "Visit help center",
+    "search": "Search...",
+    "notifications": "Notifications",
+    "student": "Student",
+    "menu": "Menu"
+  }
+}

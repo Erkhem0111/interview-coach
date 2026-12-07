@@ -1,0 +1,30 @@
+{
+  "upload": {
+    "title": "Let's get you interview-ready",
+    "subtitle": "Upload your CV and create an interview that's right for you.",
+    "step1": "Upload CV",
+    "step2": "Set up interview",
+    "step3": "Get started",
+    "cardTitle": "Upload your CV",
+    "cardDesc": "This helps us prepare questions tailored to your experience.",
+    "drop": "Drag and drop your file here",
+    "browse": "or browse files",
+    "fileTypes": "PDF, DOCX · up to 5MB",
+    "analyzing": "Analyzing your CV...",
+    "extracted": "CV successfully analyzed",
+    "skills": "Skills",
+    "education": "Education",
+    "projects": "Projects & experience",
+    "setup": "Interview setup",
+    "setupDesc": "Make this practice session work for your goals.",
+    "profession": "Target profession",
+    "level": "Level",
+    "type": "Interview type",
+    "duration": "Duration",
+    "language": "Interview language",
+    "start": "Start interview",
+    "invalid": "Please upload a PDF or DOCX file under 5MB.",
+    "optional": "Uploading a CV is optional",
+    "ready": "You're ready!"
+  }
+}

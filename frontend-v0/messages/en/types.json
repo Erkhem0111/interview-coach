@@ -1,0 +1,10 @@
+{
+  "types": {
+    "behavioral": "Behavioral",
+    "role": "Role-specific",
+    "mixed": "Mixed",
+    "internship": "Internship",
+    "entry": "Entry-level",
+    "junior": "Junior"
+  }
+}

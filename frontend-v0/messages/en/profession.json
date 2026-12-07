@@ -1,0 +1,16 @@
+{
+  "profession": {
+    "software": "Software / IT",
+    "marketing": "Marketing",
+    "finance": "Finance & accounting",
+    "sales": "Sales",
+    "hr": "Human resources",
+    "design": "Design",
+    "engineering": "Engineering",
+    "customer": "Customer service",
+    "healthcare": "Healthcare",
+    "education": "Education",
+    "law": "Law",
+    "general": "General"
+  }
+}
