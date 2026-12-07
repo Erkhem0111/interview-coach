@@ -38,6 +38,11 @@
     "errAnswer": "Could not process your answer. Please answer again.",
     "noAnswers": "No answers were recorded, so there are no results.",
     "bodyLoading": "loading body-language model",
-    "bodyError": "body language unavailable, speech will still be evaluated"
+    "bodyError": "body language unavailable, speech will still be evaluated",
+    "answerHint": "Try to keep your answer within ~1 minute",
+    "answerLong": "1 minute passed. You can wrap up your answer",
+    "analyzing": "Analyzing your answer",
+    "analyzingLeft": "≈ {seconds} sec left",
+    "analyzingLong": "Taking a bit longer, please wait"
   }
 }

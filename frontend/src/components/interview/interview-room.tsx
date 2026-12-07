@@ -14,6 +14,7 @@ import { Prejoin } from './prejoin'
 import { Interviewer, UserVideo } from './video-tile'
 import { Transcript } from './transcript'
 import { Controls } from './controls'
+import { AnswerStatus } from './answer-status'
 export function InterviewRoom() {
   const t = useTranslations('interview')
   const c = useTranslations('common')
@@ -111,6 +112,13 @@ export function InterviewRoom() {
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(270px,3fr)]">
         <div className="relative min-h-[420px]">
           <Interviewer state={engine.state} />
+          <div className="absolute left-1/2 top-4 -translate-x-1/2">
+            <AnswerStatus
+              state={engine.state}
+              answerSeconds={engine.answerSeconds}
+              analysis={engine.analysis}
+            />
+          </div>
           <div className="absolute bottom-4 right-4 w-32 sm:w-52">
             <UserVideo
               stream={media.stream}

@@ -7,6 +7,8 @@ import type { InterviewState, TranscriptMessage } from '@/types'
 type Action = 'answer' | 'skip' | 'end' | 'done'
 type Phase = 'idle' | 'ask' | 'listen' | 'submit'
 export type EngineError = { code: 'noMic' | 'tooShort' | 'questions' | 'answer'; detail?: string }
+/** Хариулт илгээсний дараах хүлээлт. estimate нь тооцоолол (сек): STT ≈ аудионы урттай тэнцүү + Gemini ~15 сек. */
+export type Analysis = { startedAt: number; estimate: number }
 
 const MIN_ANSWER_MS = 1500
 
@@ -65,6 +67,8 @@ export function useInterviewEngine(
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<AnswerResult[]>([])
   const [error, setError] = useState<EngineError | null>(null)
+  const [answerSeconds, setAnswerSeconds] = useState(0)
+  const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const body = useBodyLanguage(videoRef)
 
   const streamRef = useRef(stream)
@@ -148,6 +152,7 @@ export function useInterviewEngine(
           return a
         }
         const startedAt = Date.now()
+        setAnswerSeconds(0)
         go('listening')
         bodyRef.current.start()
         const action = await wait()
@@ -160,6 +165,8 @@ export function useInterviewEngine(
         }
         phase.current = 'submit'
         go('processing')
+        const seconds = (Date.now() - startedAt) / 1000
+        setAnalysis({ startedAt: Date.now(), estimate: Math.round(seconds * 1.05 + 15) })
         try {
           const res = await submitAnswer(q.text, blob, rec.ext, bodyLanguage)
           if (!active.current) return 'end'
@@ -170,6 +177,8 @@ export function useInterviewEngine(
           if (!active.current) return 'end'
           setError({ code: 'answer', detail: e instanceof Error ? e.message : String(e) })
           phase.current = 'listen' // алдаа гарвал дахин хариулж болно
+        } finally {
+          setAnalysis(null)
         }
       }
     },
@@ -237,11 +246,20 @@ export function useInterviewEngine(
 
   useEffect(() => stop, [stop]) // нүүрийг орхиход бүх зүйлийг зогсооно
 
+  // Хариулж байх хугацаа (сек). Тэг болгох ажлыг listen() хийнэ.
+  useEffect(() => {
+    if (state !== 'listening') return
+    const id = setInterval(() => setAnswerSeconds((s) => s + 1), 1000)
+    return () => clearInterval(id)
+  }, [state])
+
   return {
     state,
     transcript,
     answers,
     error,
+    answerSeconds,
+    analysis,
     bodyStatus: body.status,
     currentQuestion: questions[index],
     progress: { current: Math.min(index + 1, questions.length || count), total: questions.length || count },
