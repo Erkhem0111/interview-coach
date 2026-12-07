@@ -1,79 +1,99 @@
-"""LLM: хариултыг STAR шалгуураар үнэлж, зөвлөгөө өгнө (Ollama дээрх Gemma)."""
+"""LLM үнэлгээ: Gemini Flash + Structured Outputs.
+
+Хариултыг STAR шалгуураар үнэлнэ: Situation, Task, Action, Result тус бүр 0–2 оноо (нийт 0–8)
++ 1 тодорхой сайжруулах зөвлөмж. Багшийн зааврын дагуу.
+"""
 
 import json
 
-import httpx
+from pydantic import BaseModel, Field
 
 from app.config import settings
 
-CRITERIA = {
-    "relevance": "Асуултад шууд хамааралтай юу",
-    "structure": "STAR бүтэцтэй юу (Нөхцөл, Даалгавар, Үйлдэл, Үр дүн)",
-    "specificity": "Тодорхой жишээ, тоо баримттай юу",
-    "clarity": "Ойлгомжтой, товч уу",
-}
+STAR_KEYS = ("situation", "task", "action", "result")
 
-SYSTEM_PROMPT = """Чи ярилцлагын туршлагатай HR мэргэжилтэн. Ажил горилогчийн хариултыг үнэлж, сайжруулах зөвлөгөө өгнө.
-Шалгуур бүрийг 1-5 оноогоор үнэл:
-{criteria}
 
-Анхаар: хариулт яриагаар бичигдсэн тул зөв бичгийн алдаа, "ааа" гэх мэтийг үнэлгээнд бүү тооц.
+class StarPart(BaseModel):
+    score: int = Field(description="0 = огт байхгүй, 1 = дутуу, 2 = тодорхой")
+    comment: str = Field(description="Энэ хэсгийн талаар 1 богино өгүүлбэр, монголоор")
+
+
+class GeminiEvaluation(BaseModel):
+    situation: StarPart
+    task: StarPart
+    action: StarPart
+    result: StarPart
+    improvement: str = Field(description="Хамгийн чухал 1 тодорхой сайжруулах зөвлөмж, монголоор")
+    summary: str = Field(description="Ерөнхий дүгнэлт, 1-2 өгүүлбэр, монголоор")
+
+
+SYSTEM_PROMPT = """Чи ажлын ярилцлагын туршлагатай HR мэргэжилтэн. Ажил горилогчийн хариултыг STAR аргаар үнэлнэ:
+- situation (Нөхцөл байдал): ямар нөхцөлд, хэзээ, хаана болсныг хэлсэн үү
+- task (Даалгавар): өөрийнх нь үүрэг, зорилго юу байсан бэ
+- action (Үйлдэл): тэр хүн өөрөө яг юу хийсэн бэ ("бид" биш "би")
+- result (Үр дүн): юу болсон, боломжтой бол тоогоор
+Хэсэг бүрт 0 (огт байхгүй), 1 (дутуу), 2 (тодорхой) оноо өг.
+Хариулт яриаг бичвэр болгосон тул зөв бичгийн алдааг бүү тооц.
 Хүний зан чанар, сэтгэл хөдлөлийг бүү дүгнэ. Зөвхөн хариултын агуулгыг үнэл.
-ЗӨВХӨН дараах JSON-оор, монголоор хариул:
-{{"scores": {{"relevance": 1-5, "structure": 1-5, "specificity": 1-5, "clarity": 1-5}},
- "overall": 1-5,
- "strengths": ["..."],
- "improvements": ["..."],
- "summary": "1-2 өгүүлбэр"}}"""
+Бүх тайлбарыг монголоор, товч бич."""
 
 
-def _clamp(v, lo=1, hi=5) -> int:
+def _clamp(v, lo: int = 0, hi: int = 2) -> int:
     try:
         return max(lo, min(hi, int(round(float(v)))))
     except (TypeError, ValueError):
         return lo
 
 
-def _normalize(raw: dict) -> dict:
-    scores = raw.get("scores", {}) or {}
-    norm_scores = {k: _clamp(scores.get(k)) for k in CRITERIA}
-    overall = raw.get("overall")
+def normalize(raw: dict) -> dict:
+    """Gemini-ийн хариуг API-ийн тогтмол хэлбэрт оруулна (оноог 0–2 хооронд барина)."""
+    star = {}
+    for k in STAR_KEYS:
+        part = raw.get(k) or {}
+        star[k] = {"score": _clamp(part.get("score")), "comment": str(part.get("comment", ""))}
     return {
-        "scores": norm_scores,
-        "overall": _clamp(overall) if overall is not None else round(sum(norm_scores.values()) / len(norm_scores)),
-        "strengths": [str(s) for s in (raw.get("strengths") or [])][:3],
-        "improvements": [str(s) for s in (raw.get("improvements") or [])][:3],
+        "star": star,
+        "total": sum(p["score"] for p in star.values()),
+        "max_total": 2 * len(STAR_KEYS),
+        "improvement": str(raw.get("improvement", "")),
         "summary": str(raw.get("summary", "")),
     }
 
 
+MOCK = {
+    "situation": {"score": 2, "comment": "Хаана, ямар төсөл дээр болсныг тодорхой хэлсэн."},
+    "task": {"score": 1, "comment": "Өөрийн үүргийг бүрэн тодорхой хэлээгүй."},
+    "action": {"score": 2, "comment": "Өөрөө юу хийснээ дэлгэрэнгүй ярьсан."},
+    "result": {"score": 0, "comment": "Үр дүнг огт дурдаагүй."},
+    "improvement": "Төгсгөлд нь үр дүнг тоогоор хэлээрэй. Жишээ нь: 'хугацаанаасаа 2 өдрийн өмнө дуусгасан'.",
+    "summary": "Сайн эхлэл. Үр дүнгээ нэмбэл бүрэн STAR хариулт болно.",
+}
+
+
 def evaluate(question: str, answer: str) -> dict:
     if settings.use_mocks:
-        return _normalize(
-            {
-                "scores": {"relevance": 4, "structure": 3, "specificity": 2, "clarity": 4},
-                "overall": 3,
-                "strengths": ["Асуултад шууд хариулсан"],
-                "improvements": ["Үр дүнг тоогоор хэлээрэй (жишээ нь: борлуулалт 20% өссөн)"],
-                "summary": "Сайн эхлэл. Тодорхой жишээ нэмбэл илүү итгэл төрүүлнэ.",
-            }
-        )
+        return normalize(MOCK)
+    if not settings.gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY тохируулаагүй байна (.env).")
 
-    criteria = "\n".join(f"- {k}: {v}" for k, v in CRITERIA.items())
-    payload = {
-        "model": settings.llm_model,
-        "stream": False,
-        "format": "json",
-        "options": {"temperature": 0.2},
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT.format(criteria=criteria)},
-            {"role": "user", "content": f"Асуулт: {question}\n\nХариулт: {answer}"},
-        ],
-    }
-    r = httpx.post(f"{settings.ollama_url}/api/chat", json=payload, timeout=120)
-    r.raise_for_status()
-    content = r.json()["message"]["content"]
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    resp = client.models.generate_content(
+        model=settings.llm_model,
+        contents=f"Асуулт: {question}\n\nХариулт: {answer}",
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            response_mime_type="application/json",
+            response_schema=GeminiEvaluation,
+            temperature=0.2,
+        ),
+    )
+    parsed = resp.parsed
+    if isinstance(parsed, GeminiEvaluation):
+        return normalize(parsed.model_dump())
     try:
-        return _normalize(json.loads(content))
-    except json.JSONDecodeError as e:
-        raise RuntimeError(f"LLM JSON буцаасангүй: {content[:200]}") from e
+        return normalize(json.loads(resp.text))
+    except (json.JSONDecodeError, TypeError) as e:
+        raise RuntimeError(f"Gemini JSON буцаасангүй: {(resp.text or '')[:200]}") from e

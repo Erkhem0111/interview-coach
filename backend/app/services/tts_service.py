@@ -1,10 +1,9 @@
-"""TTS: асуултыг монгол хоолойгоор уншина (F5-TTS).
+"""TTS: асуултыг монгол хоолойгоор уншина.
 
-.env-д заах:
-  TTS_CKPT      — fine-tune хийсэн checkpoint (model_last.pt)
-  TTS_VOCAB     — сургалтад ашигласан vocab.txt (ө, ү нэмсэн!). Хоосон бол үндсэн толь ашиглагдана.
-  TTS_REF_AUDIO — дуурайх хоолойн 5–10 секундын жишээ wav
-  TTS_REF_TEXT  — тэр жишээ бичлэгт яг юу гэж хэлснийг
+TTS_BACKEND:
+  mms  — Meta-ийн бэлэн facebook/mms-tts-mon (CC BY-NC). MVP-д үүнийг ашиглана.
+  f5   — өөрсдийн fine-tune хийсэн F5-TTS (зөвхөн туршилт, MVP-д биш).
+  none — TTS ашиглахгүй. Frontend асуултыг зөвхөн текстээр харуулна.
 """
 
 import io
@@ -16,12 +15,64 @@ from pathlib import Path
 
 from app.config import settings
 
+# mms-tts-mon-ийн толь бичигт "ө" (U+04E9) байхгүй, оронд нь "ѳ" (U+0473, fita) байдаг.
+# Хөрвүүлэхгүй бол бүх "ө" үсэг алга болно.
+MMS_CHAR_MAP = str.maketrans({"ө": "ѳ", "Ө": "ѳ", "«": '"', "»": '"'})
+
+
+def mms_normalize(text: str) -> str:
+    return text.translate(MMS_CHAR_MAP)
+
 
 @lru_cache(maxsize=1)
-def _model():
+def _mms():
+    from transformers import AutoTokenizer, VitsModel
+
+    model = VitsModel.from_pretrained(settings.mms_model)
+    tok = AutoTokenizer.from_pretrained(settings.mms_model)
+    return model, tok
+
+
+def _mms_synthesize(text: str) -> bytes:
+    import soundfile as sf
+    import torch
+    from transformers import set_seed
+
+    model, tok = _mms()
+    text = mms_normalize(text)
+    unknown = sorted({c for c in text.lower() if c not in tok.get_vocab()})
+    if unknown:
+        print(f"[tts] mms толь бичигт байхгүй тэмдэгт (алгасагдана): {unknown}")
+    inputs = tok(text, return_tensors="pt")
+    set_seed(42)  # VITS санамсаргүй — нэг асуултыг үргэлж ижил уншуулна
+    with torch.no_grad():
+        wav = model(**inputs).waveform[0].cpu().numpy()
+    buf = io.BytesIO()
+    sf.write(buf, wav, model.config.sampling_rate, format="WAV")
+    return buf.getvalue()
+
+
+@lru_cache(maxsize=1)
+def _f5():
     from f5_tts.api import F5TTS
 
-    return F5TTS(model=settings.tts_model, ckpt_file=settings.tts_ckpt, vocab_file=settings.tts_vocab)
+    return F5TTS(model="F5TTS_v1_Base", ckpt_file=settings.tts_ckpt, vocab_file=settings.tts_vocab)
+
+
+def _f5_synthesize(text: str) -> bytes:
+    if not settings.tts_ref_audio or not Path(settings.tts_ref_audio).exists():
+        raise RuntimeError("TTS_REF_AUDIO тохируулаагүй эсвэл файл олдсонгүй.")
+    out = Path(tempfile.mkstemp(suffix=".wav")[1])
+    _f5().infer(
+        ref_file=settings.tts_ref_audio,
+        ref_text=settings.tts_ref_text,
+        gen_text=text,
+        file_wave=str(out),
+        seed=42,
+    )
+    data = out.read_bytes()
+    out.unlink(missing_ok=True)
+    return data
 
 
 def _mock_wav(seconds: float = 1.0, sr: int = 16_000) -> bytes:
@@ -39,18 +90,8 @@ def synthesize(text: str) -> bytes:
     """Бичвэрээс wav байт үүсгэнэ."""
     if settings.use_mocks:
         return _mock_wav()
-
-    if not settings.tts_ref_audio or not Path(settings.tts_ref_audio).exists():
-        raise RuntimeError("TTS_REF_AUDIO тохируулаагүй эсвэл файл олдсонгүй.")
-
-    out = Path(tempfile.mkstemp(suffix=".wav")[1])
-    _model().infer(
-        ref_file=settings.tts_ref_audio,
-        ref_text=settings.tts_ref_text,
-        gen_text=text,
-        file_wave=str(out),
-        seed=42,  # нэг асуултыг үргэлж ижил хоолойгоор уншина
-    )
-    data = out.read_bytes()
-    out.unlink(missing_ok=True)
-    return data
+    if settings.tts_backend == "none":
+        raise RuntimeError("TTS унтраалттай байна (TTS_BACKEND=none).")
+    if settings.tts_backend == "f5":
+        return _f5_synthesize(text)
+    return _mms_synthesize(text)

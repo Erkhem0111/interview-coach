@@ -4,14 +4,16 @@ import { useEffect, useRef, useState } from "react";
 
 import ResultCard from "@/components/ResultCard";
 import { getQuestions, speak, submitAnswer, type AnswerResult, type Question } from "@/lib/api";
+import { useBodyLanguage } from "@/lib/useBodyLanguage";
 
 type Phase = "idle" | "ready" | "recording" | "processing" | "result";
 
+// Зөвхөн аудио бичнэ. Видео серверт явахгүй.
 function pickMime(): { mime: string; ext: string } {
   const options = [
-    { mime: "video/webm;codecs=vp8,opus", ext: "webm" },
-    { mime: "video/webm", ext: "webm" },
-    { mime: "video/mp4", ext: "mp4" }, // Safari
+    { mime: "audio/webm;codecs=opus", ext: "webm" },
+    { mime: "audio/webm", ext: "webm" },
+    { mime: "audio/mp4", ext: "mp4" }, // Safari
   ];
   return options.find((o) => MediaRecorder.isTypeSupported(o.mime)) ?? { mime: "", ext: "webm" };
 }
@@ -29,6 +31,7 @@ export default function Practice() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const body = useBodyLanguage(videoRef);
 
   const question = questions[index];
 
@@ -55,6 +58,7 @@ export default function Practice() {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
+      void body.init(); // MediaPipe-ийг ард нь ачаална. Бүтэлгүйтвэл биеийн хэлэмжгүйгээр үргэлжилнэ.
       const qs = await getQuestions(5);
       setQuestions(qs);
       setIndex(0);
@@ -69,15 +73,17 @@ export default function Practice() {
     const stream = streamRef.current;
     if (!stream) return;
     const { mime, ext } = pickMime();
-    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const audioOnly = new MediaStream(stream.getAudioTracks());
+    const rec = new MediaRecorder(audioOnly, mime ? { mimeType: mime } : undefined);
     chunksRef.current = [];
     rec.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data);
     rec.onstop = async () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      const bodyLanguage = body.stop();
       setPhase("processing");
       try {
-        const blob = new Blob(chunksRef.current, { type: mime || "video/webm" });
-        setResult(await submitAnswer(question.text, blob, ext));
+        const blob = new Blob(chunksRef.current, { type: mime || "audio/webm" });
+        setResult(await submitAnswer(question.text, blob, ext, bodyLanguage));
         setPhase("result");
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -86,6 +92,7 @@ export default function Practice() {
     };
     recorderRef.current = rec;
     rec.start();
+    body.start();
     setSeconds(0);
     timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
     setPhase("recording");
@@ -133,6 +140,13 @@ export default function Practice() {
             Дахин сонсох
           </button>
         </div>
+      )}
+
+      {phase !== "idle" && body.status !== "ready" && (
+        <p className="text-xs text-neutral-500">
+          {body.status === "loading" && "Биеийн хэлэмжийн загвар ачаалж байна…"}
+          {body.status === "error" && "Биеийн хэлэмжийн загвар ачаалагдсангүй. Яриа, агуулгын үнэлгээ ажиллана."}
+        </p>
       )}
 
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}

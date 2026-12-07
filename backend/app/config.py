@@ -18,28 +18,23 @@ def _bool(name: str, default: bool) -> bool:
 
 @dataclass
 class Settings:
-    # true бол загвар ачаалахгүй, хуурамч өгөгдөл буцаана (frontend хөгжүүлэхэд)
+    # true бол загвар, API дуудахгүй, хуурамч өгөгдөл буцаана (frontend хөгжүүлэх, тест)
     use_mocks: bool = field(default_factory=lambda: _bool("USE_MOCKS", True))
 
-    # STT
+    # STT — бэлэн монгол Whisper загвар (Hugging Face)
     stt_model: str = field(default_factory=lambda: os.getenv("STT_MODEL", "Blgn94/whisper-small-mn-v3"))
 
-    # TTS (F5-TTS)
-    tts_model: str = field(default_factory=lambda: os.getenv("TTS_MODEL", "F5TTS_v1_Base"))
+    # TTS — mms (Meta-ийн бэлэн загвар) | f5 (өөрсдийн, туршилт) | none (асуултыг зөвхөн текстээр)
+    tts_backend: str = field(default_factory=lambda: os.getenv("TTS_BACKEND", "mms").lower())
+    mms_model: str = field(default_factory=lambda: os.getenv("MMS_MODEL", "facebook/mms-tts-mon"))
     tts_ckpt: str = field(default_factory=lambda: os.getenv("TTS_CKPT", ""))
     tts_vocab: str = field(default_factory=lambda: os.getenv("TTS_VOCAB", ""))
     tts_ref_audio: str = field(default_factory=lambda: os.getenv("TTS_REF_AUDIO", ""))
     tts_ref_text: str = field(default_factory=lambda: os.getenv("TTS_REF_TEXT", ""))
 
-    # LLM (Ollama)
-    ollama_url: str = field(default_factory=lambda: os.getenv("OLLAMA_URL", "http://localhost:11434"))
-    llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "gemma3"))
-
-    # Видео
-    face_model_path: str = field(
-        default_factory=lambda: os.getenv("FACE_MODEL_PATH", "models/face_landmarker.task")
-    )
-    video_fps: float = field(default_factory=lambda: float(os.getenv("VIDEO_FPS", "2")))
+    # LLM — Gemini API
+    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
+    llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "gemini-3.5-flash"))
 
     cors_origins: list[str] = field(
         default_factory=lambda: [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")]

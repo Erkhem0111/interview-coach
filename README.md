@@ -1,24 +1,32 @@
 # Ярилцлагын AI дасгалжуулагч
 
 Монгол хэл дээр ярилцлагын дадлага хийлгэдэг AI. Асуултыг дуугаар асууж (TTS), хариултыг сонсож (STT),
-камераар биеийн хэлэмжийг ажиглаад (MediaPipe + ангилагч), агуулгыг LLM-ээр үнэлж зөвлөгөө өгнө.
+ярианы хурд, завсарлагыг хэмжиж (Silero VAD), камераар харцыг browser дотор шинжилж (MediaPipe),
+агуулгыг STAR шалгуураар Gemini-ээр үнэлнэ.
 
-AI Changemakers капстоун төсөл · 2026
+AI Changemakers капстоун · Team 23 · 2026
+
+## Хуваарь (багшийн санал)
+
+| Огноо | Зорилт |
+| --- | --- |
+| **12/08 · Checkpoint 2** | Бэлэн загваруудаар бүтэн ажилладаг MVP: бэлэн Whisper-mn + mms-tts-mon + browser MediaPipe + Gemini STAR JSON |
+| 12/09–12/16 | Гол ML хэсэг: **STT**. Өөрсдийн ярилцлагын бичлэг дээр baseline → (боломжтой бол) LoRA fine-tune |
+| **12/17 · Checkpoint 3** | Танилцуулга (ppt) + демо бичлэг |
 
 ## Бүтэц
 
 ```
-backend/     FastAPI — /questions /tts /stt /evaluate /analyze-video /answer
-frontend/    Next.js — дадлагын дэлгэц
-ml/stt/      Whisper fine-tune (Гишүүн 2)
-ml/tts/      F5-TTS fine-tune (Ахлагч)
-ml/vision/   Биеийн хэлэмжийн ангилагч (Гишүүн 3)
-scripts/     WER/CER үнэлгээ, загвар татах
+backend/     FastAPI — /questions /tts /stt /evaluate /answer
+frontend/    Next.js — дадлагын дэлгэц + browser MediaPipe (видео серверт явахгүй)
+ml/stt/      STT baseline, fine-tune (гол ML хэсэг)
+ml/tts/      F5-TTS туршилт (MVP-д БИШ)
+scripts/     WER/CER үнэлгээ
 docs/        API тайлбар, бичлэгийн журам
 data/        Бичлэг, шошго — GitHub-т ОРОХГҮЙ (.gitignore)
 ```
 
-## Хурдан эхлэх (загваргүй, хуурамч горим)
+## Хурдан эхлэх (хуурамч горим, 5 минут)
 
 Шаардлага: Python 3.11+, Node 20+, [ffmpeg](https://ffmpeg.org/download.html).
 
@@ -28,50 +36,50 @@ cd backend
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env                                  # USE_MOCKS=true хэвээр
-uvicorn app.main:app --reload --port 8000
-# шалгах: http://localhost:8000/docs
+uvicorn app.main:app --reload --port 8000             # http://localhost:8000/docs
 
 # 2) Frontend (өөр терминалд)
 cd frontend
 cp .env.example .env.local
 npm install
-npm run dev
-# http://localhost:3000
+npm run dev                                           # http://localhost:3000
 ```
-
-Хуурамч горимд бүх endpoint хуурамч өгөгдөл буцаана. Frontend-ийг загвар бэлэн болохыг хүлээлгүй хөгжүүлж болно.
 
 ## Жинхэнэ загвартай ажиллуулах
 
 ```bash
 cd backend
-pip install -r requirements-ml.txt
-bash ../scripts/download_models.sh          # MediaPipe загварууд → backend/models/
-ollama pull gemma3                           # LLM
-# .env-д USE_MOCKS=false болгоод TTS_CKPT, TTS_VOCAB, TTS_REF_AUDIO, TTS_REF_TEXT-ийг бөглөнө
+pip install -r requirements-ml.txt     # torch, transformers, silero-vad
+# .env:
+#   USE_MOCKS=false
+#   GEMINI_API_KEY=...                 # https://aistudio.google.com/apikey
+#   STT_MODEL=Blgn94/whisper-small-mn-v3
+#   TTS_BACKEND=mms
 uvicorn app.main:app --port 8000
 ```
 
-Загварыг солих: `.env`-д `STT_MODEL`, `TTS_CKPT`-ийг өөрсдийн сургасан загвар руу заахад л хангалттай. Код өөрчлөх шаардлагагүй.
+Анхны хүсэлтэд Whisper, MMS загварууд Hugging Face-ээс татагдана (хэдэн минут).
+Загвар солих: `.env`-ийн `STT_MODEL`, `TTS_BACKEND`-ийг өөрчлөхөд л хангалттай.
 
 ## Тест
 
 ```bash
-cd backend && pytest        # хуурамч горимд бүх endpoint + ярианы хэмжүүр + видеоны тооцоо
+cd backend && pytest
+cd frontend && npm run lint && npm run build
 ```
 
 ## Хэн юу хариуцах
 
-| Хүн | Хавтас |
-| --- | --- |
-| Ахлагч | `ml/tts/`, `backend/` |
-| Гишүүн 2 | `ml/stt/`, `backend/app/services/stt_service.py` |
-| Гишүүн 3 | `ml/vision/`, `backend/app/services/video_service.py` |
-| Гишүүн 4 | `docs/recording_protocol.md`, `backend/app/data/questions.json`, `backend/app/services/llm_service.py` |
-| Гишүүн 5 | `frontend/`, `backend/app/services/speech_metrics.py` |
+| Хүн | Branch | Хавтас / файл |
+| --- | --- | --- |
+| Ахлагч | `feat/backend` | `backend/`, нэгтгэл, `ml/tts/` (туршилт) |
+| Гишүүн 2 | `feat/stt` | `ml/stt/`, `backend/app/services/stt_service.py` |
+| Гишүүн 3 | `feat/body` | `frontend/src/lib/bodyLanguage.ts` (босго тааруулах) |
+| Гишүүн 4 | `feat/llm` | `backend/app/services/llm_service.py`, `backend/app/data/questions.json` (eddcv-ээс 30–50 асуулт) |
+| Гишүүн 5 | `feat/frontend` | `frontend/`, `backend/app/services/speech_metrics.py` |
 
-## Дүрэм
+## Git дүрэм
 
-- `main` руу шууд push хийхгүй. Өөрийн branch → Pull Request → нэг хүн шалгана.
-- Бичлэг, нүүрний зураг, загварын жинг (`.pt`, `.safetensors`) **хэзээ ч** GitHub-т оруулахгүй. Drive эсвэл Hugging Face-ийн private repo ашиглана.
-- Тест хийх 5 хүний бичлэгийг сургалтад огт оруулахгүй.
+- `main` руу шууд push хийхгүй: өөрийн branch → Pull Request → нэг хүн шалгана → Merge.
+- Өдөр бүр `git checkout main && git pull`, дараа нь өөрийн branch-аа `git merge main`.
+- `.env` (Gemini key), бичлэг, загварын жинг (`.pt`, `.safetensors`) **хэзээ ч** commit хийхгүй.

@@ -1,13 +1,17 @@
 """Whisper-ийг монгол ярилцлагын ярианд fine-tune хийнэ (Гишүүн 2).
 
 Colab дээр:
-  pip install -q "transformers>=4.44" datasets accelerate jiwer librosa soundfile
+  pip install -q "transformers>=4.44" datasets accelerate jiwer librosa soundfile peft
   python train_whisper.py \
       --base_model Blgn94/whisper-small-mn-v3 \
       --dataset Blgn94/mongolian-stt-dataset \
       --extra_dir /content/drive/MyDrive/interview_data/train --extra_repeat 3 \
       --eval_dir  /content/drive/MyDrive/interview_data/dev \
-      --output_dir /content/drive/MyDrive/whisper-mn-interview
+      --output_dir /content/drive/MyDrive/whisper-mn-interview \
+      --lora --batch 4 --grad_accum 4 --lr 1e-5
+
+Багшийн зөвлөснөөр: lr 1e-5, LoRA + fp16, T4 дээр batch 4, 500 алхам тутам Drive руу хадгална.
+ЗӨВХӨН 12/08-ны MVP-ийн дараа.
 
 --extra_dir / --eval_dir: дотор нь metadata.csv ("wavs/a.wav|бичвэр" мөрүүд) ба wav файлууд.
 Ярилцлагын өгөгдөл бага тул --extra_repeat-ээр давтан оруулж жинг нь нэмнэ.
@@ -54,7 +58,9 @@ def main():
     ap.add_argument("--output_dir", required=True)
     ap.add_argument("--epochs", type=float, default=3)
     ap.add_argument("--lr", type=float, default=1e-5)
-    ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--batch", type=int, default=4, help="T4 (16GB) дээр 4")
+    ap.add_argument("--grad_accum", type=int, default=4, help="Бодит batch = batch × grad_accum")
+    ap.add_argument("--lora", action="store_true", help="LoRA (peft) ашиглах — санах ой бага, тогтвортой")
     a = ap.parse_args()
 
     import jiwer
@@ -98,6 +104,13 @@ def main():
     model.generation_config.task = "transcribe"
     model.generation_config.forced_decoder_ids = None
     model.config.use_cache = False
+    if a.lora:
+        from peft import LoraConfig, get_peft_model
+
+        model = get_peft_model(
+            model, LoraConfig(r=32, lora_alpha=64, lora_dropout=0.05, target_modules=["q_proj", "v_proj"], bias="none")
+        )
+        model.print_trainable_parameters()
 
     def prepare(batch):
         arr = batch["audio"]["array"]
@@ -112,6 +125,8 @@ def main():
     ok = lambda x: x["seconds"] <= 30 and len(x["labels"]) < 448  # noqa: E731
     train, dev = train.filter(ok), dev.filter(ok)
 
+    decoder_start = model.config.decoder_start_token_id
+
     @dataclass
     class Collator:
         def __call__(self, features):
@@ -119,7 +134,7 @@ def main():
             batch = processor.feature_extractor.pad(inputs, return_tensors="pt")
             labels = processor.tokenizer.pad([{"input_ids": f["labels"]} for f in features], return_tensors="pt")
             ids = labels["input_ids"].masked_fill(labels.attention_mask.ne(1), -100)
-            if (ids[:, 0] == model.config.decoder_start_token_id).all():
+            if (ids[:, 0] == decoder_start).all():
                 ids = ids[:, 1:]
             batch["labels"] = ids
             return batch
@@ -138,10 +153,11 @@ def main():
         output_dir=a.output_dir,
         per_device_train_batch_size=a.batch,
         per_device_eval_batch_size=a.batch,
+        gradient_accumulation_steps=a.grad_accum,
         learning_rate=a.lr,
         warmup_steps=200,
         num_train_epochs=a.epochs,
-        gradient_checkpointing=True,
+        gradient_checkpointing=not a.lora,
         fp16=cuda,
         eval_strategy="steps",
         save_strategy="steps",
@@ -162,7 +178,11 @@ def main():
     print("Сургалтын өмнөх dev:", trainer.evaluate())
     trainer.train()
     print("Сургалтын дараах dev:", trainer.evaluate())
-    trainer.save_model(a.output_dir)
+    if a.lora:
+        model = model.merge_and_unload()  # backend энгийн Whisper шиг ачаалахын тулд нэгтгэнэ
+        model.save_pretrained(a.output_dir)
+    else:
+        trainer.save_model(a.output_dir)
     processor.save_pretrained(a.output_dir)
     print(f"✅ Хадгаллаа: {a.output_dir}. backend/.env-д STT_MODEL={a.output_dir} гэж заана.")
 

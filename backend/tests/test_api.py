@@ -1,5 +1,6 @@
 """Хуурамч горимд (USE_MOCKS=true) бүх endpoint ажиллаж байгааг шалгана. Ажиллуулах: cd backend && pytest"""
 
+import json
 import os
 
 os.environ["USE_MOCKS"] = "true"
@@ -9,14 +10,16 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.services import speech_metrics
-from app.services.llm_service import _normalize
-from app.services.video_service import head_angles, summarize
+from app.services.llm_service import GeminiEvaluation, normalize
+from app.services.tts_service import mms_normalize
 
 client = TestClient(app)
+FILES = {"file": ("a.webm", b"fake", "audio/webm")}
 
 
 def test_health():
-    assert client.get("/health").json() == {"status": "ok", "mocks": True}
+    body = client.get("/health").json()
+    assert body["status"] == "ok" and body["mocks"] is True
 
 
 def test_questions():
@@ -32,55 +35,59 @@ def test_tts_returns_wav():
     assert r.content[:4] == b"RIFF"
 
 
-def test_stt_and_answer():
-    files = {"file": ("a.webm", b"fake", "video/webm")}
-    r = client.post("/stt", files=files)
+def test_stt():
+    r = client.post("/stt", files=FILES)
     assert r.status_code == 200 and r.json()["stt"]["text"]
-    r = client.post("/answer", data={"question": "Өөрийгөө танилцуулна уу."}, files=files)
-    body = r.json()
+
+
+def test_answer_echoes_browser_body_language():
+    body = {"eye_contact_pct": 72.5, "face_visible_pct": 98.0}
+    r = client.post("/answer", data={"question": "Q", "body_language": json.dumps(body)}, files=FILES)
+    out = r.json()
     assert r.status_code == 200
-    assert set(body) >= {"stt", "speech", "evaluation", "body_language"}
+    assert out["body_language"] == body
+    assert out["evaluation"]["max_total"] == 8
+    assert set(out["evaluation"]["star"]) == {"situation", "task", "action", "result"}
+
+
+def test_answer_without_body_language():
+    r = client.post("/answer", data={"question": "Q"}, files=FILES)
+    assert r.status_code == 200 and r.json()["body_language"] is None
 
 
 def test_evaluate():
     r = client.post("/evaluate", json={"question": "Q", "answer": "A"})
-    assert r.status_code == 200 and 1 <= r.json()["overall"] <= 5
+    assert r.status_code == 200 and 0 <= r.json()["total"] <= 8
 
 
-def test_normalize_clamps_scores():
-    out = _normalize({"scores": {"relevance": 9, "structure": "3", "specificity": None}, "strengths": ["a"] * 5})
-    assert out["scores"] == {"relevance": 5, "structure": 3, "specificity": 1, "clarity": 1}
-    assert len(out["strengths"]) == 3
+def test_normalize_clamps_star_scores():
+    out = normalize({"situation": {"score": 5}, "task": {"score": "1"}, "action": None, "result": {"score": -3}})
+    assert {k: v["score"] for k, v in out["star"].items()} == {"situation": 2, "task": 1, "action": 0, "result": 0}
+    assert out["total"] == 3
 
 
-def test_fillers():
-    r = speech_metrics.count_fillers("Ааа би [эээ] тэгээд тэгээд энэ ажлыг хийсэн ммм")
-    assert r["hesitations"] == 3
-    assert r["filler_words"]["тэгээд"] == 2
+def test_gemini_schema_is_valid_json_schema():
+    schema = GeminiEvaluation.model_json_schema()
+    assert {"situation", "task", "action", "result", "improvement", "summary"} <= set(schema["properties"])
 
 
-def test_speech_segments_and_pauses():
+def test_mms_normalize_maps_oe_to_fita():
+    assert mms_normalize("Өдөр бүр өсөх") == "ѳдѳр бүр ѳсѳх"
+    assert "ү" in mms_normalize("үг")  # ү нь толь бичигт байгаа, өөрчлөхгүй
+
+
+def test_fillers_and_words():
+    assert speech_metrics.count_fillers("Би тэгээд тэгээд энэ ажлыг хийсэн") == {"тэгээд": 2}
+    assert speech_metrics.count_words("Өдөр бүр шинэ зүйл сурдаг") == 5
+
+
+def test_pauses_and_wpm_with_energy_vad():
     sr = 16_000
     t = np.arange(sr) / sr
-    tone = 0.5 * np.sin(2 * np.pi * 200 * t).astype(np.float32)
+    tone = (0.5 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)
     silence = np.zeros(int(2.5 * sr), dtype=np.float32)
     audio = np.concatenate([tone, silence, tone])  # 1с яриа, 2.5с чимээгүй, 1с яриа
     m = speech_metrics.compute(audio, sr, "нэг хоёр гурав дөрөв")
-    assert m["long_pauses"] == 1
+    assert m["pauses"] == 1 and m["long_pauses"] == 1
     assert 1.8 <= m["speech_s"] <= 2.2
-
-
-def test_head_angles_identity_is_frontal():
-    yaw, pitch = head_angles(np.eye(4))
-    assert abs(yaw) < 1e-6 and abs(pitch) < 1e-6
-
-
-def test_video_summary():
-    frames = [
-        {"face": True, "yaw": 0, "pitch": 0, "eye_contact": True, "smile": False},
-        {"face": True, "yaw": 30, "pitch": 0, "eye_contact": False, "smile": True},
-        {"face": False},
-        {"face": True, "yaw": 0, "pitch": 5, "eye_contact": True, "smile": False},
-    ]
-    s = summarize(frames)
-    assert s["face_visible_pct"] == 75.0 and s["eye_contact_pct"] == 50.0 and s["smile_pct"] == 25.0
+    assert 100 <= m["words_per_minute"] <= 140  # 4 үг / ~2 секунд

@@ -1,4 +1,7 @@
-"""Бүх endpoint. Тайлбарыг docs/api.md-ээс үзнэ үү."""
+"""Бүх endpoint. Тайлбарыг docs/api.md-ээс үзнэ үү.
+
+Видео сервер рүү ИРЭХГҮЙ: биеийн хэлэмжийг browser дотор MediaPipe тооцоод зөвхөн тоон үр дүнг илгээнэ.
+"""
 
 import json
 import random
@@ -11,7 +14,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.services import audio, llm_service, speech_metrics, stt_service, tts_service, video_service
+from app.services import audio, llm_service, speech_metrics, stt_service, tts_service
 
 router = APIRouter()
 
@@ -34,10 +37,15 @@ def _run(fn, *args):
         raise HTTPException(status_code=503, detail=str(e)) from e
 
 
+MOCK_SPEECH = {
+    "duration_s": 41.0, "speech_s": 34.5, "word_count": 68, "words_per_minute": 118.3,
+    "pauses": 4, "long_pauses": 1, "longest_pause_s": 2.4, "filler_words": {"тэгээд": 3}, "vad": "mock",
+}
+
+
 def _transcribe_with_metrics(path: Path) -> dict:
     if settings.use_mocks:
-        stt = stt_service.transcribe("")
-        return {"stt": stt, "speech": speech_metrics.count_fillers(stt["text"]) | {"words_per_minute": 118.0, "long_pauses": 1}}
+        return {"stt": stt_service.transcribe(""), "speech": MOCK_SPEECH}
     wav = _run(audio.to_wav16k, path)
     try:
         stt = _run(stt_service.transcribe, str(wav))
@@ -49,7 +57,13 @@ def _transcribe_with_metrics(path: Path) -> dict:
 
 @router.get("/health")
 def health():
-    return {"status": "ok", "mocks": settings.use_mocks}
+    return {
+        "status": "ok",
+        "mocks": settings.use_mocks,
+        "stt_model": settings.stt_model,
+        "tts_backend": settings.tts_backend,
+        "llm_model": settings.llm_model,
+    }
 
 
 @router.get("/questions")
@@ -85,31 +99,33 @@ class EvaluateRequest(BaseModel):
 def evaluate(req: EvaluateRequest):
     try:
         return llm_service.evaluate(req.question, req.answer)
-    except Exception as e:  # Ollama асаагүй гэх мэт
+    except Exception as e:  # API key байхгүй, сүлжээ гэх мэт
         raise HTTPException(status_code=503, detail=f"LLM алдаа: {e}") from e
 
 
-@router.post("/analyze-video")
-def analyze_video(file: UploadFile = File(...)):
-    path = _save_upload(file)
-    try:
-        return _run(video_service.analyze, str(path))
-    finally:
-        path.unlink(missing_ok=True)
-
-
 @router.post("/answer")
-def answer(question: str = Form(...), file: UploadFile = File(...)):
-    """Нэг хариултыг бүтнээр нь боловсруулна: видео (дуутай) → STT + ярианы хэмжүүр + LLM үнэлгээ + биеийн хэлэмж."""
+def answer(
+    question: str = Form(...),
+    file: UploadFile = File(..., description="Зөвхөн аудио (webm/ogg/mp4/wav)"),
+    body_language: str | None = Form(None, description="Browser-ийн MediaPipe-ийн үр дүн, JSON"),
+):
+    """Нэг хариултыг бүтнээр нь боловсруулна: аудио → STT + ярианы хэмжүүр + Gemini STAR үнэлгээ."""
     path = _save_upload(file)
     try:
         speech = _transcribe_with_metrics(path)
-        text = speech["stt"]["text"]
-        try:
-            evaluation = llm_service.evaluate(question, text) if text else None
-        except Exception as e:  # LLM унасан ч бусад үр дүнгээ буцаана
-            evaluation = {"error": f"LLM алдаа: {e}"}
-        body = _run(video_service.analyze, str(path))
-        return {"question": question, **speech, "evaluation": evaluation, "body_language": body}
     finally:
         path.unlink(missing_ok=True)
+
+    text = speech["stt"]["text"]
+    try:
+        evaluation = llm_service.evaluate(question, text) if text else None
+    except Exception as e:  # LLM унасан ч бусад үр дүнгээ буцаана
+        evaluation = {"error": f"LLM алдаа: {e}"}
+
+    body = None
+    if body_language:
+        try:
+            body = json.loads(body_language)
+        except json.JSONDecodeError:
+            body = None
+    return {"question": question, **speech, "evaluation": evaluation, "body_language": body}

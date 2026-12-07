@@ -1,9 +1,10 @@
-# API-гийн үндсэн сангууд (USE_MOCKS=true горимд эдгээр л хангалттай)
+# API-гийн үндсэн сангууд. USE_MOCKS=true горим болон Gemini үнэлгээнд эдгээр л хангалттай.
 fastapi>=0.115
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9
-httpx>=0.27
 numpy>=1.26
 soundfile>=0.12
 python-dotenv>=1.0
+google-genai>=1.0
 pytest>=8.0
+httpx>=0.27

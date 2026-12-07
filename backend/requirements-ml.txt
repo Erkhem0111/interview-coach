@@ -1,8 +1,9 @@
-# Жинхэнэ загварууд (USE_MOCKS=false). GPU-тэй бол torch-ийг https://pytorch.org заавраар суулгана.
+# Бэлэн STT (Whisper), TTS (MMS) загвар, Silero VAD-ыг өөрийн компьютер дээр ажиллуулах.
+# GPU-тэй бол torch-ийг https://pytorch.org заавраар суулгана.
 -r requirements.txt
 torch
 transformers>=4.44
 accelerate
-f5-tts
-mediapipe>=0.10.14
-opencv-python-headless
+silero-vad>=5.1
+# TTS_BACKEND=f5 туршилтад л хэрэгтэй:
+# f5-tts
