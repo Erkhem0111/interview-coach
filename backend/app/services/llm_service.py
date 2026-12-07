@@ -5,6 +5,7 @@
 """
 
 import json
+import time
 
 from pydantic import BaseModel, Field
 
@@ -70,6 +71,27 @@ MOCK = {
 }
 
 
+TRANSIENT_CODES = (429, 500, 503, 504)
+RETRY_DELAYS_S = (1.0, 2.0)
+
+
+def _is_transient(e: Exception) -> bool:
+    """Gemini түр ачаалалтай (503 high demand), хурдны хязгаар (429) зэрэг дахин оролдож болох алдаа."""
+    return getattr(e, "code", None) in TRANSIENT_CODES
+
+
+def _with_retry(call, delays=RETRY_DELAYS_S):
+    for delay in (*delays, None):
+        try:
+            return call()
+        except Exception as e:
+            if not _is_transient(e):
+                raise
+            if delay is None:
+                raise RuntimeError("Gemini түр ачаалалтай байна. Хэсэг хүлээгээд дахин оролдоно уу.") from e
+            time.sleep(delay)
+
+
 def evaluate(question: str, answer: str) -> dict:
     if settings.use_mocks:
         return normalize(MOCK)
@@ -80,15 +102,17 @@ def evaluate(question: str, answer: str) -> dict:
     from google.genai import types
 
     client = genai.Client(api_key=settings.gemini_api_key)
-    resp = client.models.generate_content(
-        model=settings.llm_model,
-        contents=f"Асуулт: {question}\n\nХариулт: {answer}",
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            response_mime_type="application/json",
-            response_schema=GeminiEvaluation,
-            temperature=0.2,
-        ),
+    resp = _with_retry(
+        lambda: client.models.generate_content(
+            model=settings.llm_model,
+            contents=f"Асуулт: {question}\n\nХариулт: {answer}",
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                response_mime_type="application/json",
+                response_schema=GeminiEvaluation,
+                temperature=0.2,
+            ),
+        )
     )
     parsed = resp.parsed
     if isinstance(parsed, GeminiEvaluation):
