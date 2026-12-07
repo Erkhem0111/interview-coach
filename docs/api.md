@@ -21,8 +21,9 @@
   "question": "Хугацаа давчуу байхад ажлаа амжуулж байсан жишээ хэлнэ үү.",
   "stt": { "text": "Өнгөрсөн жил ...", "chunks": [], "model": "Blgn94/whisper-small-mn-v3" },
   "speech": {
-    "duration_s": 41.0, "speech_s": 34.5, "word_count": 68, "words_per_minute": 118.3,
-    "pauses": 4, "long_pauses": 1, "longest_pause_s": 2.4,
+    "duration_s": 41.0, "speech_s": 34.5, "speech_ratio_pct": 84.1, "word_count": 68, "words_per_minute": 118.3,
+    "syllable_count": 140, "syllables_per_second": 4.06, "pace_status": "slow",
+    "pauses": 4, "long_pauses": 1, "pauses_250ms": 9, "mean_pause_s": 0.62, "longest_pause_s": 2.4,
     "filler_words": {"тэгээд": 3}, "vad": "silero"
   },
   "evaluation": {
@@ -47,3 +48,7 @@
 - LLM ажиллахгүй үед `evaluation` = `{"error": "..."}`. Бусад хэсэг нь буцсаар байна.
 - `speech.vad`: `silero` эсвэл `energy` (Silero суугаагүй үед нөөц арга).
 - Гацалтыг ("аа", "ээ") текстээс тоолохгүй: Whisper тэдгээрийг транскриптээс хасдаг.
+
+`pace_status`: `slow` | `typical` | `fast` | `insufficient`. Монгол ярианы жишигтэй (5.36 ± 0.88 үе/сек) харьцуулсан,
+"сайн/муу" гэсэн дүгнэлт биш. `pauses` нь 1 секундээс урт, `pauses_250ms` нь 250 мс-ээс урт чимээгүй завсар.
+Босгуудын эх сурвалж: `docs/research_notes.md`.

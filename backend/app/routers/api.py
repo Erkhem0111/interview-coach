@@ -41,6 +41,8 @@ def _run(fn, *args):
 
 MOCK_SPEECH = {
     "duration_s": 41.0, "speech_s": 34.5, "word_count": 68, "words_per_minute": 118.3,
+    "speech_ratio_pct": 84.1, "syllable_count": 140, "syllables_per_second": 4.06, "pace_status": "slow",
+    "pauses_250ms": 9, "mean_pause_s": 0.62,
     "pauses": 4, "long_pauses": 1, "longest_pause_s": 2.4, "filler_words": {"тэгээд": 3}, "vad": "mock",
 }
 
