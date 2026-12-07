@@ -1,0 +1,23 @@
+{
+  "history": {
+    "title": "Interview history",
+    "subtitle": "Every practice session is part of your progress.",
+    "chart": "Your progress",
+    "chartDesc": "How your interview scores have changed",
+    "list": "All interviews",
+    "search": "Search by profession...",
+    "filterType": "Interview type",
+    "filterProfession": "Profession",
+    "sort": "Sort by",
+    "newest": "Newest first",
+    "highest": "Highest score",
+    "empty": "No interviews found",
+    "emptyDesc": "Try adjusting your filters or start a new interview.",
+    "duration": "Duration",
+    "scoreRange": "Score range",
+    "oldest": "Oldest first",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {current} of {total}"
+  }
+}

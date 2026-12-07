@@ -1,0 +1,25 @@
+{
+  "common": {
+    "back": "Back",
+    "save": "Save changes",
+    "saved": "Changes saved",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "loading": "Please wait...",
+    "min": "min",
+    "all": "All",
+    "search": "Search",
+    "next": "Next",
+    "previous": "Previous",
+    "close": "Close",
+    "or": "or",
+    "yes": "Yes",
+    "no": "No",
+    "student": "Student",
+    "graduate": "Graduate",
+    "intern": "Intern",
+    "english": "English",
+    "mongolian": "Mongolian",
+    "demoNotice": "This is a demo. Data is kept only for this session."
+  }
+}
