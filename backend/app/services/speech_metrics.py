@@ -1,4 +1,4 @@
-"""Ярианы хэмжүүр: ярианы хурд (WPM), завсарлагын тоо ба урт.
+"""Ярианы хэмжүүр: ярианы хурд (үе/сек, WPM), завсарлагын тоо ба урт.
 
 Багшийн зааврын дагуу:
 - Whisper "аа", "ээ", "мм" зэрэг гацалтыг транскриптээс өөрөө хасдаг. Тиймээс гацалтыг текстээс тоолохгүй.
@@ -13,7 +13,16 @@ import numpy as np
 # Whisper хасдаггүй, гэхдээ хэт олон давтагдвал анхааруулах үгс
 FILLER_WORDS = ("тэгээд", "нөгөө", "ер нь", "яахав")
 _WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
+_SYLLABLE_RE = re.compile(r"[аэиоөуүеёюяы]+")
 _SILERO = None
+
+# Монгол ярианы хурдны жишиг: Dashdorj нар (2023), Theory and Practice in Language Studies 13(4).
+# Халх аялгууны чөлөөт ярианы корпус (60 яригч, 9.2 цаг, 22,381 үг): дундаж 5.36 үе/сек, SD 0.88.
+# Англи хэлний "үг/мин"-ийн хэм хэмжээ монгол хэлэнд таарахгүй (дундаж ~2 үе/үг тул ~155 үг/мин нь ердийн хурд).
+MN_SYLLABLES_PER_SEC_MEAN = 5.36
+MN_SYLLABLES_PER_SEC_SD = 0.88
+# Чимээгүй завсарлагын доод босго: fluency судалгаанд ердийн 250 мс (100–1000 мс хооронд янз бүр).
+MIN_PAUSE_S = 0.25
 
 
 def count_words(text: str) -> int:
@@ -101,14 +110,20 @@ def energy_segments(
     return [(round(s, 3), round(e, 3)) for s, e in merged if e - s >= 0.1]
 
 
-def classify_pace(wpm: float, speech_s: float) -> str:
-    if speech_s <= 1 or wpm <= 0:
+def count_syllables(text: str) -> int:
+    """Монгол үгийн үе: эгшгийн бүлэг бүр 1 үе (урт эгшиг "аа", "уу" нь 1 үе). Ойролцоо тооцоо."""
+    return len(_SYLLABLE_RE.findall(text.lower()))
+
+
+def classify_pace(syllables_per_second: float, speech_s: float) -> str:
+    """Ярианы хурдыг монгол ярианы жишигтэй харьцуулна. "Сайн/муу" гэж дүгнэхгүй, зөвхөн ердийн хүрээнээс зөрөөг хэлнэ."""
+    if speech_s <= 1 or syllables_per_second <= 0:
         return "insufficient"
-    if wpm < 105:
+    if syllables_per_second < MN_SYLLABLES_PER_SEC_MEAN - MN_SYLLABLES_PER_SEC_SD:
         return "slow"
-    if wpm > 155:
+    if syllables_per_second > MN_SYLLABLES_PER_SEC_MEAN + MN_SYLLABLES_PER_SEC_SD:
         return "fast"
-    return "optimal"
+    return "typical"
 
 
 def compute(
@@ -127,8 +142,11 @@ def compute(
     speech_s = round(sum(max(0.0, e - s) for s, e in segs), 2)
     gaps = [max(0.0, segs[i + 1][0] - segs[i][1]) for i in range(len(segs) - 1)]
     pauses = [g for g in gaps if g >= pause_s]
+    short_pauses = [g for g in gaps if g >= MIN_PAUSE_S]  # fluency судалгааны ердийн доод босго (250 мс)
     words = count_words(transcript)
+    syllables = count_syllables(transcript)
     wpm = round(words / (speech_s / 60), 1) if speech_s > 1 else 0.0
+    sps = round(syllables / speech_s, 2) if speech_s > 1 else 0.0
     speech_ratio = round((speech_s / duration_s) * 100, 1) if duration_s > 0 else 0.0
 
     return {
@@ -137,9 +155,13 @@ def compute(
         "speech_ratio_pct": speech_ratio,
         "word_count": words,
         "words_per_minute": wpm,
-        "pace_status": classify_pace(wpm, speech_s),
+        "syllable_count": syllables,
+        "syllables_per_second": sps,
+        "pace_status": classify_pace(sps, speech_s),
         "pauses": len(pauses),
         "long_pauses": sum(1 for g in pauses if g >= long_pause_s),
+        "pauses_250ms": len(short_pauses),
+        "mean_pause_s": round(sum(short_pauses) / len(short_pauses), 2) if short_pauses else 0.0,
         "longest_pause_s": round(max(gaps), 2) if gaps else 0.0,
         "filler_words": count_fillers(transcript),
         "vad": vad,
