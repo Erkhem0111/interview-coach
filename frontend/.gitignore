@@ -42,3 +42,11 @@ next-env.d.ts
 
 # жишээ тохиргоог git-д оруулна
 !.env.example
+
+# v0 sandbox-ийн дотоод файлууд
+__v0_runtime_loader.js
+__v0_devtools.tsx
+__v0_jsx-dev-runtime.ts
+.snowflake/
+.design-cache/
+.v0-trash/

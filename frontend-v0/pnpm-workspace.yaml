@@ -1,9 +1,0 @@
-pmOnFail: ignore
-
-minimumReleaseAgeExclude:
-  - '@next/*'
-  - next
-
-allowBuilds:
-  '@parcel/watcher': false
-  '@swc/core': false

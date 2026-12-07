@@ -68,6 +68,7 @@ export function useMediaStream(defaultCamera = '', defaultMic = '') {
   )
   useEffect(() => {
     mounted.current = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- камер/микрофоны зөвшөөрлийг эхлэхэд нэг удаа асууна
     void start(defaultCamera, defaultMic)
     return () => {
       mounted.current = false

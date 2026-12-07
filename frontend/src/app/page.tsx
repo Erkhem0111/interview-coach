@@ -1,9 +1,11 @@
-import Practice from "@/components/Practice";
-
+'use client'
+import { useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 export default function Home() {
-  return (
-    <main className="flex flex-1 justify-center">
-      <Practice />
-    </main>
-  );
+  const router = useRouter()
+  useEffect(() => {
+    const saved = localStorage.getItem('mockmate-locale')
+    router.replace(`/${saved === 'en' ? 'en' : 'mn'}/dashboard`)
+  }, [router])
+  return null
 }

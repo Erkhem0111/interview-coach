@@ -74,6 +74,7 @@ export function useInterviewEngine(
             if (count < words.length) timer.current = setTimeout(stream, 180)
             else {
               setState('processing')
+              // eslint-disable-next-line react-hooks/immutability -- рекурс: run дуудагдах үед аль хэдийн зарлагдсан. Backend холбохдоо энэ hook-ийг дахин бичнэ.
               timer.current = setTimeout(() => run(i + 1), 1400)
             }
           }
