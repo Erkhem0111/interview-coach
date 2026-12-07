@@ -1,5 +1,5 @@
 # Хувийн мэдээлэл, том файл — GitHub-т ОРУУЛАХГҮЙ
-data/
+/data/
 backend/models/
 *.wav
 *.webm
