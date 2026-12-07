@@ -92,6 +92,20 @@ def _with_retry(call, delays=RETRY_DELAYS_S):
             time.sleep(delay)
 
 
+def _generate_with_fallback(generate, delays=RETRY_DELAYS_S):
+    """Үндсэн загвар (LLM_MODEL) дахин оролдлогын дараа ч ачаалалтай бол LLM_FALLBACK_MODEL руу шилжинэ."""
+    models = [settings.llm_model]
+    if settings.llm_fallback_model and settings.llm_fallback_model != settings.llm_model:
+        models.append(settings.llm_fallback_model)
+    error: RuntimeError | None = None
+    for model in models:
+        try:
+            return _with_retry(lambda m=model: generate(m), delays)
+        except RuntimeError as e:  # _with_retry: түр ачаалалтай гэж үзсэн алдаа
+            error = e
+    raise error  # type: ignore[misc]
+
+
 def evaluate(question: str, answer: str) -> dict:
     if settings.use_mocks:
         return normalize(MOCK)
@@ -102,9 +116,9 @@ def evaluate(question: str, answer: str) -> dict:
     from google.genai import types
 
     client = genai.Client(api_key=settings.gemini_api_key)
-    resp = _with_retry(
-        lambda: client.models.generate_content(
-            model=settings.llm_model,
+    def generate(model: str):
+        return client.models.generate_content(
+            model=model,
             contents=f"Асуулт: {question}\n\nХариулт: {answer}",
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_PROMPT,
@@ -113,7 +127,8 @@ def evaluate(question: str, answer: str) -> dict:
                 temperature=0.2,
             ),
         )
-    )
+
+    resp = _generate_with_fallback(generate)
     parsed = resp.parsed
     if isinstance(parsed, GeminiEvaluation):
         return normalize(parsed.model_dump())
