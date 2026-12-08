@@ -1,6 +1,7 @@
 // Backend-тэй харилцах функцууд. Endpoint-уудын тайлбар: docs/api.md
 
 import type { BodyLanguage } from "@/lib/bodyLanguage";
+import { getToken } from "@/lib/auth-token";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -45,6 +46,12 @@ export type AnswerResult = {
   body_language: BodyLanguage | null;
 };
 
+/** Нэвтэрсэн хэрэглэгчийн token. Зардалтай endpoint-ууд (STT, TTS, Gemini) үүнийг шаардана. */
+function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 async function check(res: Response): Promise<Response> {
   if (!res.ok) {
     let detail = res.statusText;
@@ -65,7 +72,7 @@ export async function speak(text: string): Promise<string> {
   const res = await check(
     await fetch(`${API_URL}/tts`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify({ text }),
     }),
   );
@@ -83,6 +90,6 @@ export async function submitAnswer(
   form.append("question", question);
   form.append("file", audio, `answer.${ext}`);
   if (bodyLanguage) form.append("body_language", JSON.stringify(bodyLanguage));
-  const res = await check(await fetch(`${API_URL}/answer`, { method: "POST", body: form }));
+  const res = await check(await fetch(`${API_URL}/answer`, { method: "POST", body: form, headers: authHeaders() }));
   return res.json();
 }

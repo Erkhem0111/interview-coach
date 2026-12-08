@@ -10,11 +10,12 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.config import settings
+from app.security import require_user_for_ml
 from app.services import audio, llm_service, speech_metrics, stt_service, tts_service
 
 router = APIRouter()
@@ -91,7 +92,7 @@ def questions(category: str | None = None, n: int = 5):
     return random.sample(pool, k=min(n, len(pool)))
 
 
-@router.post("/stt")
+@router.post("/stt", dependencies=[Depends(require_user_for_ml)])
 def stt(file: UploadFile = File(...)):
     path = _save_upload(file)
     try:
@@ -104,7 +105,7 @@ class TTSRequest(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
-@router.post("/tts", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
+@router.post("/tts", dependencies=[Depends(require_user_for_ml)], response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
 def tts(req: TTSRequest):
     return Response(content=_run(tts_service.synthesize, req.text), media_type="audio/wav")
 
@@ -114,7 +115,7 @@ class EvaluateRequest(BaseModel):
     answer: str = Field(min_length=1)
 
 
-@router.post("/evaluate")
+@router.post("/evaluate", dependencies=[Depends(require_user_for_ml)])
 def evaluate(req: EvaluateRequest):
     try:
         return llm_service.evaluate(req.question, req.answer)
@@ -122,7 +123,7 @@ def evaluate(req: EvaluateRequest):
         raise HTTPException(status_code=503, detail=f"LLM алдаа: {e}") from e
 
 
-@router.post("/answer")
+@router.post("/answer", dependencies=[Depends(require_user_for_ml)])
 def answer(
     question: str = Form(...),
     file: UploadFile = File(..., description="Зөвхөн аудио (webm/ogg/mp4/wav)"),

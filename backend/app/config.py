@@ -51,6 +51,12 @@ class Settings:
     # Google-ээр нэвтрэх: Google Cloud Console-ийн OAuth Web Client ID. Хоосон бол Google нэвтрэлт унтраастай.
     google_client_id: str = field(default_factory=lambda: os.getenv("GOOGLE_CLIENT_ID", ""))
 
+    # true бол /stt /tts /evaluate /answer нэвтэрсэн хэрэглэгчид л нээлттэй (интернетэд гаргахад заавал true).
+    require_auth: bool = field(default_factory=lambda: _bool("REQUIRE_AUTH", True))
+
+    # Асаахад STT, TTS, VAD загваруудыг ард нь ачаалж, эхний хэрэглэгч 40+ секунд хүлээхгүй байлгана.
+    preload_models: bool = field(default_factory=lambda: _bool("PRELOAD_MODELS", True))
+
     cors_origins: list[str] = field(
         default_factory=lambda: [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")]
     )

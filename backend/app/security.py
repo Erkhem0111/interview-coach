@@ -113,3 +113,13 @@ def current_user(
     if user is None:
         raise unauthorized
     return user
+
+
+def require_user_for_ml(
+    cred: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Зардалтай endpoint-уудыг (STT, TTS, Gemini) нэвтэрсэн хэрэглэгчид л нээнэ. REQUIRE_AUTH=false бол шалгахгүй."""
+    if not settings.require_auth:
+        return None
+    return current_user(cred, db)
