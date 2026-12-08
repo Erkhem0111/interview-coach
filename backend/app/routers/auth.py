@@ -9,7 +9,14 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import User
-from app.security import create_token, current_user, hash_password, verify_password
+from app.security import (
+    create_token,
+    current_user,
+    hash_password,
+    login_throttle,
+    verify_or_dummy,
+    verify_password,
+)
 
 router = APIRouter()
 
@@ -109,9 +116,14 @@ def signup(body: SignupIn, db: Session = Depends(get_db)):
 
 @router.post("/auth/login")
 def login(body: LoginIn, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == body.email.strip().lower()))
-    if user is None or not verify_password(body.password, user.password_hash):
+    email = body.email.strip().lower()
+    if login_throttle.blocked(email):
+        raise HTTPException(status_code=429, detail="Хэт олон удаа буруу оролдлоо. 15 минутын дараа дахин оролдоно уу.")
+    user = db.scalar(select(User).where(User.email == email))
+    if not verify_or_dummy(body.password, user.password_hash if user else None):
+        login_throttle.fail(email)
         raise HTTPException(status_code=401, detail="И-мэйл эсвэл нууц үг буруу байна.")
+    login_throttle.reset(email)
     return _payload(user, create_token(user.id))
 
 

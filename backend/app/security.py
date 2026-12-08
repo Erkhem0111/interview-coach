@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -55,6 +56,42 @@ def create_token(user_id: str) -> str:
     exp = datetime.now(timezone.utc) + timedelta(days=settings.jwt_expire_days)
     return jwt.encode({"sub": user_id, "exp": exp}, _secret(), algorithm="HS256")
 
+
+_DUMMY_HASH = hash_password("dummy-password-for-timing")
+
+
+def verify_or_dummy(password: str, stored: str | None) -> bool:
+    """Хэрэглэгч олдоогүй үед ч ижил хугацаа зарцуулна (и-мэйл байгаа эсэхийг хугацаагаар таахаас сэргийлнэ)."""
+    ok = verify_password(password, stored or _DUMMY_HASH)
+    return ok and stored is not None
+
+
+class LoginThrottle:
+    """Буруу нууц үгийг тоолно: MAX_FAILS удаа алдвал WINDOW_S секунд түгжинэ. Нэг процессын санах ойд (жижиг төсөлд хангалттай)."""
+
+    MAX_FAILS = 5
+    WINDOW_S = 15 * 60
+
+    def __init__(self) -> None:
+        self._fails: dict[str, list[float]] = {}
+
+    def _recent(self, key: str) -> list[float]:
+        now = time.monotonic()
+        recent = [t for t in self._fails.get(key, []) if now - t < self.WINDOW_S]
+        self._fails[key] = recent
+        return recent
+
+    def blocked(self, key: str) -> bool:
+        return len(self._recent(key)) >= self.MAX_FAILS
+
+    def fail(self, key: str) -> None:
+        self._recent(key).append(time.monotonic())
+
+    def reset(self, key: str) -> None:
+        self._fails.pop(key, None)
+
+
+login_throttle = LoginThrottle()
 
 _bearer = HTTPBearer(auto_error=False)
 

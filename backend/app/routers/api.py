@@ -22,13 +22,20 @@ router = APIRouter()
 QUESTIONS = json.loads((Path(__file__).resolve().parent.parent / "data" / "questions.json").read_text(encoding="utf-8"))
 
 
+MAX_AUDIO_BYTES = 25 * 1024 * 1024  # ~10 минутын webm/opus-аас хамаагүй их
+
+
 def _save_upload(upload: UploadFile) -> Path:
     suffix = Path(upload.filename or "").suffix or ".bin"
     fd, name = tempfile.mkstemp(suffix=suffix)
     # mkstemp нээлттэй fd буцаадаг. Хаахгүй бол Windows дээр unlink() PermissionError өгнө.
     with os.fdopen(fd, "wb") as f:
         shutil.copyfileobj(upload.file, f)
-    return Path(name)
+    path = Path(name)
+    if path.stat().st_size > MAX_AUDIO_BYTES:
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=413, detail="Бичлэг хэт том байна (25MB-аас бага байх ёстой).")
+    return path
 
 
 def _run(fn, *args):
