@@ -7,6 +7,7 @@
 from functools import lru_cache
 
 from app.config import settings
+from app.services.locks import stt_lock
 
 
 @lru_cache(maxsize=1)
@@ -33,13 +34,14 @@ def transcribe(wav_path: str) -> dict:
             "model": "mock",
         }
 
-    pipe = _pipeline()
     gen = {"language": "mongolian", "task": "transcribe"}
-    try:
-        # Үг бүрийн цаг. Fine-tune хийсэн загварт alignment heads байхгүй бол алдаа өгч болно.
-        out = pipe(wav_path, return_timestamps="word", chunk_length_s=30, generate_kwargs=gen)
-    except Exception:
-        out = pipe(wav_path, return_timestamps=True, chunk_length_s=30, generate_kwargs=gen)
+    with stt_lock:  # нэг Whisper загварыг нэг дор нэг л хүсэлт ашиглана (services/locks.py)
+        pipe = _pipeline()
+        try:
+            # Үг бүрийн цаг. Fine-tune хийсэн загварт alignment heads байхгүй бол алдаа өгч болно.
+            out = pipe(wav_path, return_timestamps="word", chunk_length_s=30, generate_kwargs=gen)
+        except Exception:
+            out = pipe(wav_path, return_timestamps=True, chunk_length_s=30, generate_kwargs=gen)
 
     chunks = []
     for c in out.get("chunks", []) or []:

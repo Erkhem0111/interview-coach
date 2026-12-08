@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from app.config import settings
+from app.services.locks import tts_lock
 
 # mms-tts-mon-ийн толь бичигт "ө" (U+04E9) байхгүй, оронд нь "ѳ" (U+0473, fita) байдаг.
 # Хөрвүүлэхгүй бол бүх "ө" үсэг алга болно.
@@ -98,6 +99,7 @@ def synthesize(text: str) -> bytes:
         return _mock_wav()
     if settings.tts_backend == "none":
         raise RuntimeError("TTS унтраалттай байна (TTS_BACKEND=none).")
-    if settings.tts_backend == "f5":
-        return _f5_synthesize(text)
-    return _mms_synthesize(text)
+    with tts_lock:  # нэг TTS загварыг нэг дор нэг л хүсэлт ашиглана (services/locks.py)
+        if settings.tts_backend == "f5":
+            return _f5_synthesize(text)
+        return _mms_synthesize(text)

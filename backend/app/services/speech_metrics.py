@@ -10,6 +10,8 @@ import re
 
 import numpy as np
 
+from app.services.locks import stt_lock
+
 # Whisper хасдаггүй, гэхдээ хэт олон давтагдвал анхааруулах үгс
 FILLER_WORDS = ("тэгээд", "нөгөө", "ер нь", "яахав")
 _WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
@@ -62,8 +64,9 @@ def _silero_segments(audio: np.ndarray, sr: int) -> list[tuple[float, float]] | 
     if wav.ndim != 1 or wav.size == 0:
         return None
 
-    model = _silero_model(load_silero_vad)
-    ts = get_speech_timestamps(torch.from_numpy(wav), model, sampling_rate=sr, return_seconds=True)
+    with stt_lock:  # Silero-ийн JIT загвар дотроо төлөвтэй тул нэгэн зэрэг ашиглавал эвдэрнэ
+        model = _silero_model(load_silero_vad)
+        ts = get_speech_timestamps(torch.from_numpy(wav), model, sampling_rate=sr, return_seconds=True)
     return [(float(t["start"]), float(t["end"])) for t in ts]
 
 
