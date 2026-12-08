@@ -82,7 +82,9 @@ export function Interviewer({ state }: { state: InterviewState }) {
           ? t('speaking')
           : state === 'processing'
             ? t('thinking')
-            : t('listening')}
+            : state === 'thinking'
+              ? t('waitingYou')
+              : t('listening')}
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 import type { AnswerResult } from '@/lib/api'
 export type Locale = 'mn' | 'en'
-export type InterviewState = 'idle' | 'aiSpeaking' | 'listening' | 'processing' | 'ended'
+export type InterviewState = 'idle' | 'aiSpeaking' | 'thinking' | 'listening' | 'processing' | 'analyzing' | 'ended'
 export type Profession =
   | 'software'
   | 'marketing'

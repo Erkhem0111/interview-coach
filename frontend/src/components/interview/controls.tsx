@@ -2,6 +2,7 @@
 import {
   Captions,
   Check,
+  Play,
   MessageSquareText,
   Mic,
   MicOff,
@@ -16,6 +17,7 @@ export function Controls({
   mic,
   captions,
   canFinish,
+  thinking,
   toggleCamera,
   toggleMic,
   toggleCaptions,
@@ -28,6 +30,7 @@ export function Controls({
   mic: boolean
   captions: boolean
   canFinish: boolean
+  thinking: boolean
   toggleCamera: () => void
   toggleMic: () => void
   toggleCaptions: () => void
@@ -51,8 +54,8 @@ export function Controls({
         disabled={!canFinish}
         className="flex min-h-11 items-center gap-2 rounded-xl bg-[#6258d8] px-4 text-sm font-semibold hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        <Check size={18} />
-        {t('finishAnswer')}
+        {thinking ? <Play size={18} /> : <Check size={18} />}
+        {thinking ? t('startAnswer') : t('finishAnswer')}
       </button>
       {buttons.map(({ name, icon: Icon, click, active }) => (
         <button

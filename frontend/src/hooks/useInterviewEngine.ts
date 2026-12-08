@@ -5,12 +5,17 @@ import { useBodyLanguage } from '@/hooks/useBodyLanguage'
 import type { InterviewState, TranscriptMessage } from '@/types'
 
 type Action = 'answer' | 'skip' | 'end' | 'done'
-type Phase = 'idle' | 'ask' | 'listen' | 'submit'
-export type EngineError = { code: 'noMic' | 'tooShort' | 'noSpeech' | 'questions' | 'answer'; detail?: string }
-/** Хариулт илгээсний дараах хүлээлт. estimate нь тооцоолол (сек): STT ≈ аудионы урттай тэнцүү + Gemini ~15 сек. */
-export type Analysis = { startedAt: number; estimate: number }
+type Phase = 'idle' | 'ask' | 'think' | 'listen'
+export type EngineError = {
+  code: 'noMic' | 'tooShort' | 'noSpeech' | 'questions' | 'answer'
+  detail?: string
+  question?: number // аль асуултын хариулт (1-ээс эхэлнэ)
+}
 
+/** Асуулт асуусны дараах бодох хугацаа (сек). Энэ хооронд өмнөх хариултыг ард нь шинжилнэ. */
+export const THINK_SECONDS = 30
 const MIN_ANSWER_MS = 1500
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // Зөвхөн аудио бичнэ. Видео серверт явахгүй.
 function pickMime(): { mime: string; ext: string } {
@@ -52,9 +57,10 @@ const message = (role: 'ai' | 'user', text: string): TranscriptMessage => ({
 })
 
 /**
- * Жинхэнэ ярилцлагын урсгал (backend-тэй холбогдсон):
- * GET /questions → асуулт бүрт POST /tts (Сараа ярина) → хэрэглэгч хариулна (аудио бичлэг + MediaPipe)
- * → "Хариулт дуусгах" → POST /answer (STT + хурд + STAR) → дараагийн асуулт.
+ * Ярилцлагын урсгал (backend-тэй холбогдсон):
+ * GET /questions → асуулт бүрт: POST /tts (Сараа ярина) → 30 сек бодох → хариулт (аудио бичлэг + MediaPipe)
+ * → POST /answer-ыг АРД НЬ явуулж, хүлээхгүйгээр дараагийн асуулт руу шилжинэ.
+ * Бүх асуулт дуусмагц үлдсэн шинжилгээг хүлээнэ ("analyzing"), дараа нь "ended".
  */
 export function useInterviewEngine(
   stream: MediaStream | null,
@@ -68,7 +74,8 @@ export function useInterviewEngine(
   const [answers, setAnswers] = useState<AnswerResult[]>([])
   const [error, setError] = useState<EngineError | null>(null)
   const [answerSeconds, setAnswerSeconds] = useState(0)
-  const [analysis, setAnalysis] = useState<Analysis | null>(null)
+  const [thinkSeconds, setThinkSeconds] = useState(THINK_SECONDS)
+  const [jobCount, setJobCount] = useState({ total: 0, done: 0 })
   const body = useBodyLanguage(videoRef)
 
   const streamRef = useRef(stream)
@@ -83,6 +90,11 @@ export function useInterviewEngine(
   const resolver = useRef<((a: Action) => void) | null>(null)
   const skipRequested = useRef(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const qsRef = useRef<Question[]>([])
+  const ttsCache = useRef(new Map<number, Promise<string | null>>())
+  const aiIds = useRef(new Map<number, string>()) // асуулт → transcript дахь мессежийн id
+  const results = useRef<(AnswerResult | null)[]>([])
+  const jobs = useRef<Promise<void>[]>([])
 
   const go = useCallback((s: InterviewState) => setState(s), [])
   const settle = useCallback((a: Action) => {
@@ -103,21 +115,36 @@ export function useInterviewEngine(
     [],
   )
 
+  /** Асуултын дууг татна. Дараагийн асуултынхыг урьдчилж татаж, хүлээлтийг багасгана. TTS унавал null. */
+  const fetchTts = useCallback((i: number): Promise<string | null> => {
+    const q = qsRef.current[i]
+    if (!q) return Promise.resolve(null)
+    let p = ttsCache.current.get(i)
+    if (!p) {
+      p = speak(q.text).catch((e) => {
+        console.warn('TTS алдаа:', e) // TTS унасан ч асуултыг текстээр харуулж үргэлжилнэ
+        return null
+      })
+      ttsCache.current.set(i, p)
+    }
+    return p
+  }, [])
+
   const ask = useCallback(
-    async (text: string): Promise<Action> => {
+    async (i: number): Promise<Action> => {
       phase.current = 'ask'
       go('processing')
-      let url: string | null = null
-      try {
-        url = await speak(text)
-      } catch (e) {
-        console.warn('TTS алдаа:', e) // TTS унасан ч асуултыг текстээр харуулж үргэлжилнэ
-      }
+      const url = await fetchTts(i)
+      void fetchTts(i + 1)
       if (!active.current) return 'end'
       if (skipRequested.current) {
         skipRequested.current = false
         return 'skip'
       }
+      // Асуулт хэрэглэгчид сонсогдож эхлэх мөчид л transcript-д орно.
+      const m = message('ai', qsRef.current[i].text)
+      aiIds.current.set(i, m.id)
+      setTranscript((old) => [...old, m])
       if (!url) return 'done'
       const audio = new Audio(url)
       audioRef.current = audio
@@ -136,11 +163,70 @@ export function useInterviewEngine(
       URL.revokeObjectURL(url)
       return action
     },
-    [go, settle, wait],
+    [fetchTts, go, settle, wait],
+  )
+
+  /** Бодох хугацаа: THINK_SECONDS-ээс 0 хүртэл тоолно. 0 болох эсвэл "Хариулж эхлэх" дарахад бичлэг эхэлнэ. */
+  const think = useCallback(async (): Promise<Action> => {
+    phase.current = 'think'
+    const deadline = Date.now() + THINK_SECONDS * 1000
+    setThinkSeconds(THINK_SECONDS)
+    go('thinking')
+    const id = setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setThinkSeconds(left)
+      if (left === 0) settle('answer')
+    }, 250)
+    try {
+      return await wait()
+    } finally {
+      clearInterval(id)
+    }
+  }, [go, settle, wait])
+
+  /** Хариултыг ард нь шинжлүүлнэ. Үр дүн ирмэгц transcript болон results-д орно. */
+  const submitInBackground = useCallback(
+    (i: number, q: Question, blob: Blob, ext: string, bodyLanguage: Parameters<typeof submitAnswer>[3]) => {
+      setJobCount((c) => ({ ...c, total: c.total + 1 }))
+      const job = (async () => {
+        try {
+          let res: AnswerResult | null = null
+          for (let attempt = 0; attempt < 2 && !res; attempt++) {
+            try {
+              res = await submitAnswer(q.text, blob, ext, bodyLanguage)
+            } catch (e) {
+              if (attempt === 1) {
+                setError({ code: 'answer', detail: e instanceof Error ? e.message : String(e), question: i + 1 })
+              } else {
+                await sleep(1500) // сүлжээний түр саатал байж болно, нэг удаа дахин оролдоно
+              }
+            }
+          }
+          if (!res) return
+          if (res.stt.no_speech || !res.stt.text.trim()) {
+            setError({ code: 'noSpeech', question: i + 1 }) // дуу алга: энэ асуулт тооцогдохгүй
+            return
+          }
+          results.current[i] = res
+          const m = message('user', res.stt.text)
+          setTranscript((old) => {
+            const at = old.findIndex((x) => x.id === aiIds.current.get(i))
+            if (at < 0) return [...old, m]
+            const copy = [...old]
+            copy.splice(at + 1, 0, m) // асуултынхаа яг дараа
+            return copy
+          })
+        } finally {
+          setJobCount((c) => ({ ...c, done: c.done + 1 }))
+        }
+      })()
+      jobs.current.push(job)
+    },
+    [],
   )
 
   const listen = useCallback(
-    async (q: Question): Promise<Action> => {
+    async (q: Question, i: number): Promise<Action> => {
       phase.current = 'listen'
       for (;;) {
         const rec = startRecording(streamRef.current)
@@ -163,41 +249,37 @@ export function useInterviewEngine(
           setError({ code: 'tooShort' })
           continue
         }
-        phase.current = 'submit'
-        go('processing')
-        const seconds = (Date.now() - startedAt) / 1000
-        setAnalysis({ startedAt: Date.now(), estimate: Math.round(seconds * 1.05 + 15) })
-        try {
-          const res = await submitAnswer(q.text, blob, rec.ext, bodyLanguage)
-          if (!active.current) return 'end'
-          if (res.stt.no_speech || !res.stt.text.trim()) {
-            setError({ code: 'noSpeech' }) // дуу алга: дүгнэлт хийхгүй, дахин хариулуулна
-            phase.current = 'listen'
-            continue
-          }
-          setTranscript((old) => [...old, message('user', res.stt.text)])
-          setAnswers((old) => [...old, res])
-          return 'answer'
-        } catch (e) {
-          if (!active.current) return 'end'
-          setError({ code: 'answer', detail: e instanceof Error ? e.message : String(e) })
-          phase.current = 'listen' // алдаа гарвал дахин хариулж болно
-        } finally {
-          setAnalysis(null)
-        }
+        submitInBackground(i, q, blob, rec.ext, bodyLanguage)
+        return 'answer'
       }
     },
-    [go, wait],
+    [go, submitInBackground, wait],
   )
+
+  /** Үлдсэн шинжилгээг хүлээж, хариултуудыг асуултын дарааллаар нь гаргана. */
+  const finalize = useCallback(async () => {
+    active.current = false
+    phase.current = 'idle'
+    go('analyzing')
+    await Promise.allSettled(jobs.current)
+    setAnswers(results.current.filter((r): r is AnswerResult => !!r))
+    go('ended')
+  }, [go])
 
   const start = useCallback(async () => {
     if (active.current) return
     active.current = true
     skipRequested.current = false
+    qsRef.current = []
+    ttsCache.current.clear()
+    aiIds.current.clear()
+    results.current = []
+    jobs.current = []
     setTranscript([])
     setAnswers([])
     setError(null)
     setIndex(0)
+    setJobCount({ total: 0, done: 0 })
     phase.current = 'ask'
     go('processing')
     void bodyRef.current.init() // MediaPipe-ийг ард нь ачаална. Бүтэлгүйтвэл биеийн хэлэмжгүйгээр үргэлжилнэ.
@@ -213,38 +295,35 @@ export function useInterviewEngine(
       return
     }
     if (!active.current) return
+    qsRef.current = qs
     setQuestions(qs)
     for (let i = 0; i < qs.length && active.current; i++) {
       setIndex(i)
-      setTranscript((old) => [...old, message('ai', qs[i].text)])
-      let action = await ask(qs[i].text)
+      let action = await ask(i)
       if (action === 'end') break
       if (action === 'skip') continue
-      action = await listen(qs[i])
+      action = await think()
+      if (action === 'end') break
+      if (action === 'skip') continue
+      action = await listen(qs[i], i)
       if (action === 'end') break
     }
-    if (active.current) {
-      active.current = false
-      phase.current = 'idle'
-      go('ended')
-    }
-  }, [ask, count, go, listen])
+    await finalize()
+  }, [ask, count, finalize, go, listen, think])
 
   const stop = useCallback(() => {
     if (!active.current) return
-    active.current = false
-    phase.current = 'idle'
+    active.current = false // давталт дуусаж, finalize() өмнө илгээсэн хариултуудыг хүлээнэ
     audioRef.current?.pause()
     settle('end')
-    go('ended')
-  }, [go, settle])
+  }, [settle])
 
   const finishAnswer = useCallback(() => {
-    if (phase.current === 'listen' && resolver.current) settle('answer')
+    if ((phase.current === 'listen' || phase.current === 'think') && resolver.current) settle('answer')
   }, [settle])
 
   const skip = useCallback(() => {
-    if (phase.current !== 'ask' && phase.current !== 'listen') return
+    if (phase.current === 'idle') return
     if (resolver.current) settle('skip')
     else skipRequested.current = true
   }, [settle])
@@ -264,7 +343,9 @@ export function useInterviewEngine(
     answers,
     error,
     answerSeconds,
-    analysis,
+    thinkSeconds,
+    pending: jobCount.total - jobCount.done,
+    analysisProgress: jobCount,
     bodyStatus: body.status,
     currentQuestion: questions[index],
     progress: { current: Math.min(index + 1, questions.length || count), total: questions.length || count },

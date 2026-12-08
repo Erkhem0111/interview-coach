@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
-import { Signal, Sparkles, X } from 'lucide-react'
+import { Signal, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/components/layout/providers'
 import { useMediaStream } from '@/hooks/useMediaStream'
@@ -14,6 +14,7 @@ import { Interviewer, UserVideo } from './video-tile'
 import { Transcript } from './transcript'
 import { Controls } from './controls'
 import { AnswerStatus } from './answer-status'
+import { AnalyzingScreen } from './analyzing-screen'
 export function InterviewRoom() {
   const t = useTranslations('interview')
   const c = useTranslations('common')
@@ -40,7 +41,8 @@ export function InterviewRoom() {
       questions: t('errQuestions'),
       answer: t('errAnswer'),
     }[error.code]
-    toast.error(error.detail ? `${text} (${error.detail})` : text)
+    const where = error.question ? `${t('errPrefix', { n: error.question })}: ` : ''
+    toast.error(`${where}${text}${error.detail ? ` (${error.detail})` : ''}`)
   }, [error, t])
   useEffect(() => {
     if (engine.state !== 'ended' || saved.current) return
@@ -78,14 +80,8 @@ export function InterviewRoom() {
         />
       </div>
     )
-  if (engine.state === 'ended')
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#1e1f29] px-5 text-center text-white">
-        <Sparkles className="animate-pulse text-[#aaa3ff]" size={40} />
-        <h1 className="text-2xl font-bold">{t('generating')}</h1>
-        <p className="text-sm text-white/60">{t('generatingDesc')}</p>
-      </div>
-    )
+  if (engine.state === 'analyzing' || engine.state === 'ended')
+    return <AnalyzingScreen {...engine.analysisProgress} />
   return (
     <div className="flex min-h-screen flex-col bg-[#1e1f29] p-3 text-white sm:h-screen sm:p-5">
       <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-2 pb-3">
@@ -98,6 +94,19 @@ export function InterviewRoom() {
           </p>
         </div>
         <div className="flex items-center gap-4 text-xs text-white/70">
+          {engine.state === 'thinking' && (
+            <div
+              className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-1.5"
+              aria-label={`${t('thinkTime')}: ${engine.thinkSeconds}`}
+            >
+              <span className="text-xs text-white/70">{t('thinkTime')}</span>
+              <span
+                className={`font-mono text-2xl font-bold tabular-nums ${engine.thinkSeconds <= 5 ? 'text-[#ff8a92]' : 'text-[#aaa3ff]'}`}
+              >
+                0:{String(engine.thinkSeconds).padStart(2, '0')}
+              </span>
+            </div>
+          )}
           <span>{t('question', engine.progress)}</span>
           <Signal size={16} />
         </div>
@@ -109,7 +118,7 @@ export function InterviewRoom() {
             <AnswerStatus
               state={engine.state}
               answerSeconds={engine.answerSeconds}
-              analysis={engine.analysis}
+              pending={engine.pending}
             />
           </div>
           <div className="absolute bottom-4 right-4 w-32 sm:w-52">
@@ -136,7 +145,8 @@ export function InterviewRoom() {
           camera={media.camera}
           mic={media.mic}
           captions={captions}
-          canFinish={engine.state === 'listening'}
+          canFinish={engine.state === 'listening' || engine.state === 'thinking'}
+          thinking={engine.state === 'thinking'}
           toggleCamera={media.toggleCamera}
           toggleMic={media.toggleMic}
           toggleCaptions={() => setCaptions(!captions)}
