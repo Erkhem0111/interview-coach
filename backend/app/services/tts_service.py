@@ -8,12 +8,14 @@ TTS_BACKEND:
 
 import io
 import math
+import os
 import struct
 import tempfile
 from functools import lru_cache
 from pathlib import Path
 
 from app.config import settings
+from app.services.locks import tts_lock
 
 # mms-tts-mon-ийн толь бичигт "ө" (U+04E9) байхгүй, оронд нь "ѳ" (U+0473, fita) байдаг.
 # Хөрвүүлэхгүй бол бүх "ө" үсэг алга болно.
@@ -43,6 +45,9 @@ def _mms_synthesize(text: str) -> bytes:
     unknown = sorted({c for c in text.lower() if c not in tok.get_vocab()})
     if unknown:
         print(f"[tts] mms толь бичигт байхгүй тэмдэгт (алгасагдана): {unknown}")
+    vocab = tok.get_vocab()
+    if not any(c in vocab for c in text.lower()):
+        raise RuntimeError("TTS: уншуулах монгол үсэг олдсонгүй.")
     inputs = tok(text, return_tensors="pt")
     set_seed(42)  # VITS санамсаргүй — нэг асуултыг үргэлж ижил уншуулна
     with torch.no_grad():
@@ -62,7 +67,9 @@ def _f5():
 def _f5_synthesize(text: str) -> bytes:
     if not settings.tts_ref_audio or not Path(settings.tts_ref_audio).exists():
         raise RuntimeError("TTS_REF_AUDIO тохируулаагүй эсвэл файл олдсонгүй.")
-    out = Path(tempfile.mkstemp(suffix=".wav")[1])
+    fd, name = tempfile.mkstemp(suffix=".wav")
+    os.close(fd)
+    out = Path(name)
     _f5().infer(
         ref_file=settings.tts_ref_audio,
         ref_text=settings.tts_ref_text,
@@ -92,6 +99,7 @@ def synthesize(text: str) -> bytes:
         return _mock_wav()
     if settings.tts_backend == "none":
         raise RuntimeError("TTS унтраалттай байна (TTS_BACKEND=none).")
-    if settings.tts_backend == "f5":
-        return _f5_synthesize(text)
-    return _mms_synthesize(text)
+    with tts_lock:  # нэг TTS загварыг нэг дор нэг л хүсэлт ашиглана (services/locks.py)
+        if settings.tts_backend == "f5":
+            return _f5_synthesize(text)
+        return _mms_synthesize(text)

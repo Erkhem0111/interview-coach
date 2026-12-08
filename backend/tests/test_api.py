@@ -81,7 +81,9 @@ def test_fillers_and_words():
     assert speech_metrics.count_words("Өдөр бүр шинэ зүйл сурдаг") == 5
 
 
-def test_pauses_and_wpm_with_energy_vad():
+def test_pauses_and_wpm_with_energy_vad(monkeypatch):
+    # Silero суусан машинд ч energy VAD-ийг шалгахын тулд Silero-г унтраана.
+    monkeypatch.setattr(speech_metrics, "_silero_segments", lambda audio, sr: None)
     sr = 16_000
     t = np.arange(sr) / sr
     tone = (0.5 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)
@@ -91,3 +93,24 @@ def test_pauses_and_wpm_with_energy_vad():
     assert m["pauses"] == 1 and m["long_pauses"] == 1
     assert 1.8 <= m["speech_s"] <= 2.2
     assert 100 <= m["words_per_minute"] <= 140  # 4 үг / ~2 секунд
+
+
+def test_silence_skips_stt_and_returns_empty_text(monkeypatch):
+    """Чимээгүй бичлэгт Whisper дуудагдахгүй (hallucination-аас сэргийлнэ)."""
+    from app.config import settings
+    from app.routers import api
+
+    monkeypatch.setattr(settings, "use_mocks", False)
+    monkeypatch.setattr(api.audio, "to_wav16k", lambda p: p)
+    monkeypatch.setattr(api.audio, "load_wav", lambda p: (np.zeros(32000, dtype="float32"), 16000))
+    monkeypatch.setattr(speech_metrics, "_silero_segments", lambda audio, sr: None)
+
+    def boom(_):
+        raise AssertionError("STT дуудагдах ёсгүй")
+
+    monkeypatch.setattr(api.stt_service, "transcribe", boom)
+    r = TestClient(app).post("/answer", data={"question": "Асуулт"}, files={"file": ("a.wav", b"x", "audio/wav")})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["stt"]["text"] == "" and body["stt"]["no_speech"] is True
+    assert body["evaluation"] is None
