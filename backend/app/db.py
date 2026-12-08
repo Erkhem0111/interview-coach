@@ -51,3 +51,18 @@ def init_db() -> None:
     from app import models  # noqa: F401  (хүснэгтүүдийг бүртгэнэ)
 
     Base.metadata.create_all(engine)
+    _migrate()
+
+
+def _migrate() -> None:
+    """Хуучин DB-д шинэ багана нэмнэ (Alembic-гүй жижиг төсөлд). Шинэ DB-д юу ч хийхгүй."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    columns = {c["name"] for c in insp.get_columns("users")}
+    with engine.begin() as conn:
+        if "google_sub" not in columns:
+            conn.execute(text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(64)"))
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_sub ON users (google_sub)"))
+        if engine.dialect.name == "postgresql":  # Google хэрэглэгчид нууц үггүй
+            conn.execute(text("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL"))

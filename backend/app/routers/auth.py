@@ -7,8 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
 from app.models import User
+from app.services.google_auth import verify_google_credential
 from app.security import (
     create_token,
     current_user,
@@ -127,6 +129,39 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     return _payload(user, create_token(user.id))
 
 
+class GoogleIn(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096)
+
+
+@router.post("/auth/google")
+def google_login(body: GoogleIn, db: Session = Depends(get_db)):
+    """Google-ийн ID token → манай JWT. Анхны удаа бол хэрэглэгч автоматаар үүснэ."""
+    if not settings.google_client_id:
+        raise HTTPException(status_code=503, detail="Google нэвтрэлт тохируулаагүй байна.")
+    try:
+        info = verify_google_credential(body.credential)
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Google-ийн нэвтрэлт хүчингүй байна. Дахин оролдоно уу.") from None
+    if not info["email"] or not info["email_verified"]:
+        raise HTTPException(status_code=401, detail="Google хаягийн и-мэйл баталгаажаагүй байна.")
+    user = db.scalar(select(User).where(User.google_sub == info["sub"]))
+    if user is None:
+        user = db.scalar(select(User).where(User.email == info["email"]))
+        if user is not None:  # өмнө нь нууц үгээр бүртгүүлсэн и-мэйл: Google (баталгаажсан и-мэйл)-тэй холбоно
+            user.google_sub = info["sub"]
+        else:
+            user = User(
+                email=info["email"],
+                name=(info["name"] or info["email"].split("@")[0])[:100],
+                password_hash=None,
+                google_sub=info["sub"],
+                settings=dict(DEFAULT_SETTINGS),
+            )
+            db.add(user)
+        db.commit()
+    return _payload(user, create_token(user.id))
+
+
 @router.get("/me")
 def me(user: User = Depends(current_user)):
     return _payload(user)
@@ -153,7 +188,7 @@ def update_settings(body: SettingsIn, user: User = Depends(current_user), db: Se
 
 @router.put("/me/password", status_code=204)
 def change_password(body: PasswordIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if not verify_password(body.current, user.password_hash):
+    if user.password_hash and not verify_password(body.current, user.password_hash):  # Google хэрэглэгч анх удаа нууц үг тавьж болно
         raise HTTPException(status_code=400, detail="Одоогийн нууц үг буруу байна.")
     user.password_hash = hash_password(body.new)
     db.commit()

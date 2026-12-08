@@ -55,6 +55,8 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown } =
 export const signup = (input: SignupInput) => request<Account>('/auth/signup', { method: 'POST', json: input })
 export const login = (email: string, password: string) =>
   request<Account>('/auth/login', { method: 'POST', json: { email, password } })
+export const loginWithGoogle = (credential: string) =>
+  request<Account>('/auth/google', { method: 'POST', json: { credential } })
 export const fetchMe = () => request<Account>('/me')
 export const updateProfile = (user: User) => request<User>('/me', { method: 'PUT', json: user })
 export const saveSettings = (settings: Settings) =>

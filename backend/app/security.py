@@ -41,7 +41,9 @@ def hash_password(password: str) -> str:
     return f"scrypt${salt.hex()}${digest.hex()}"
 
 
-def verify_password(password: str, stored: str) -> bool:
+def verify_password(password: str, stored: str | None) -> bool:
+    if not stored:  # Google-ээр бүртгүүлсэн, нууц үггүй
+        return False
     try:
         scheme, salt_hex, digest_hex = stored.split("$")
         if scheme != "scrypt":

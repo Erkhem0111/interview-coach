@@ -23,6 +23,7 @@ interface AppContextValue {
   setSetup: (session: InterviewSession) => void
   login: (email: string, password: string, remember: boolean) => Promise<void>
   signup: (input: api.SignupInput) => Promise<void>
+  googleLogin: (credential: string) => Promise<void>
   logout: () => void
   removeAccount: () => Promise<void>
 }
@@ -120,6 +121,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
     },
     signup: async (input) => {
       const account = await api.signup(input)
+      setToken(account.token ?? null, true)
+      await enter(account)
+    },
+    googleLogin: async (credential) => {
+      const account = await api.loginWithGoogle(credential)
       setToken(account.token ?? null, true)
       await enter(account)
     },

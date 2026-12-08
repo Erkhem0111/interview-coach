@@ -11,6 +11,7 @@ import { errorText } from '@/lib/services'
 import { authFormSchema, type SignupValues } from '@/lib/schemas/auth'
 import { professions } from '@/lib/defaults'
 import { useApp } from '@/components/layout/providers'
+import { GoogleButton, googleEnabled } from './google-button'
 
 export function AuthPage({ signup = false }: { signup?: boolean }) {
   const t = useTranslations('auth')
@@ -18,7 +19,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
   const c = useTranslations('common')
   const locale = useLocale()
   const router = useRouter()
-  const { auth, login, signup: register } = useApp()
+  const { auth, login, signup: register, googleLogin } = useApp()
   const [busy, setBusy] = useState(false)
   const form = useForm<SignupValues>({
     resolver: zodResolver(authFormSchema(signup)),
@@ -55,6 +56,16 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
           status: values.status,
         })
       else await login(values.email, values.password, values.remember)
+      router.push(`/${locale}/dashboard`)
+    } catch (e) {
+      toast.error(errorText(e))
+      setBusy(false)
+    }
+  }
+  async function google(credential: string) {
+    setBusy(true)
+    try {
+      await googleLogin(credential)
       router.push(`/${locale}/dashboard`)
     } catch (e) {
       toast.error(errorText(e))
@@ -196,13 +207,13 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
             <button disabled={busy} className="btn btn-primary">
               {busy ? c('loading') : signup ? t('signup') : t('login')} <ArrowRight size={16} />
             </button>
-            <button
-              type="button"
-              onClick={() => toast.info(t('uiOnly'))}
-              className="btn btn-outline"
-            >
-              {t('google')}
-            </button>
+            {googleEnabled ? (
+              <GoogleButton signup={signup} onCredential={google} onError={(e) => toast.error(errorText(e))} />
+            ) : (
+              <button type="button" onClick={() => toast.info(t('uiOnly'))} className="btn btn-outline">
+                {t('google')}
+              </button>
+            )}
           </form>
           <p className="mt-6 text-center text-sm text-muted-foreground">
             {signup ? t('haveAccount') : t('noAccount')}{' '}

@@ -19,7 +19,8 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(100))
-    password_hash: Mapped[str] = mapped_column(String(200))
+    password_hash: Mapped[str | None] = mapped_column(String(200), nullable=True)  # Google-ээр бүртгүүлсэн бол хоосон
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
     profession: Mapped[str] = mapped_column(String(32), default="general")
     status: Mapped[str] = mapped_column(String(16), default="student")
     bio: Mapped[str | None] = mapped_column(Text, nullable=True)
