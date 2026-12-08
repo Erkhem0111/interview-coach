@@ -5,8 +5,8 @@ import { useLocale, useTranslations } from 'next-intl'
 import { ArrowRight, CheckCircle2, FileText, LoaderCircle, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/components/layout/providers'
-import { analyzeCV } from '@/lib/services'
-import { professions } from '@/lib/mock/data'
+import { analyzeCV, errorText } from '@/lib/services'
+import { professions } from '@/lib/defaults'
 import type { InterviewSession } from '@/types'
 export function UploadPage() {
   const t = useTranslations('upload')
@@ -34,6 +34,8 @@ export function UploadPage() {
     try {
       setCV(await analyzeCV(file))
       toast.success(t('extracted'))
+    } catch (e) {
+      toast.error(errorText(e))
     } finally {
       setLoading(false)
     }

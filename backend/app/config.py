@@ -38,6 +38,16 @@ class Settings:
     # Заавал биш: үндсэн загвар түр ачаалалтай (503) үед ашиглах нөөц загвар. Жишээ: gemini-3.5-flash-lite
     llm_fallback_model: str = field(default_factory=lambda: os.getenv("LLM_FALLBACK_MODEL", ""))
 
+    # Өгөгдлийн сан. Анхдагч нь backend/ дотор SQLite файл (хувийн мэдээлэл тул git-д орохгүй). Өөр DB бол DATABASE_URL.
+    database_url: str = field(
+        default_factory=lambda: os.getenv(
+            "DATABASE_URL", f"sqlite:///{Path(__file__).resolve().parent.parent / 'interview_coach.db'}"
+        )
+    )
+    # JWT гарын үсгийн түлхүүр. Хоосон бол backend/.jwt_secret файлд автоматаар үүсгэж хадгална.
+    jwt_secret: str = field(default_factory=lambda: os.getenv("JWT_SECRET", ""))
+    jwt_expire_days: int = field(default_factory=lambda: int(os.getenv("JWT_EXPIRE_DAYS", "14")))
+
     cors_origins: list[str] = field(
         default_factory=lambda: [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")]
     )

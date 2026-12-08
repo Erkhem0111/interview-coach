@@ -20,6 +20,8 @@
     "intern": "Intern",
     "english": "English",
     "mongolian": "Mongolian",
-    "demoNotice": "This is a demo. Data is kept only for this session."
+    "offlineTitle": "Cannot reach the server",
+    "offlineText": "Check that the backend is running and try again.",
+    "retry": "Try again"
   }
 }

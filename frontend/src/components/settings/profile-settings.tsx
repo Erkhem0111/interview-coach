@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslations } from 'next-intl'
 import { useApp } from '@/components/layout/providers'
-import { professions } from '@/lib/mock/data'
+import { professions } from '@/lib/defaults'
 import type { Profession } from '@/types'
 
 export function ProfileSettings() {

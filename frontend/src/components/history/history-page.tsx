@@ -13,7 +13,7 @@ import {
 } from 'recharts'
 import { Search } from 'lucide-react'
 import { useApp } from '@/components/layout/providers'
-import { professions } from '@/lib/mock/data'
+import { professions } from '@/lib/defaults'
 import { SessionList } from './session-list'
 const subscribe = () => () => {}
 export function HistoryPage() {

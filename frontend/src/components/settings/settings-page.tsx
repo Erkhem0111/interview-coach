@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { useApp } from '@/components/layout/providers'
 import { LocaleSwitch } from '@/components/layout/locale-switch'
 import { ProfileSettings } from './profile-settings'
-import { mockUser } from '@/lib/mock/data'
+import { errorText } from '@/lib/services'
 import type { Level, Locale } from '@/types'
 
 const tabs = ['profile', 'appearance', 'interview', 'notifications', 'account'] as const
@@ -20,7 +20,7 @@ export function SettingsPage() {
   const locale = useLocale()
   const router = useRouter()
   const { theme, setTheme } = useTheme()
-  const { settings, setSettings, setUser } = useApp()
+  const { settings, setSettings, logout, removeAccount } = useApp()
   const [tab, setTab] = useState<Tab>('profile')
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -191,7 +191,7 @@ export function SettingsPage() {
               <button
                 className="btn btn-outline"
                 onClick={() => {
-                  setUser(mockUser)
+                  logout()
                   router.push(`/${locale}/login`)
                 }}
               >
@@ -221,9 +221,14 @@ export function SettingsPage() {
                       </button>
                       <button
                         className="btn btn-primary"
-                        onClick={() => {
+                        onClick={async () => {
                           setConfirmDelete(false)
-                          toast.info(t('demo'))
+                          try {
+                            await removeAccount()
+                            router.push(`/${locale}/login`)
+                          } catch (e) {
+                            toast.error(errorText(e))
+                          }
                         }}
                       >
                         {t('delete')}

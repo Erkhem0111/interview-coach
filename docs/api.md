@@ -52,3 +52,25 @@
 `pace_status`: `slow` | `typical` | `fast` | `insufficient`. Монгол ярианы жишигтэй (5.36 ± 0.88 үе/сек) харьцуулсан,
 "сайн/муу" гэсэн дүгнэлт биш. `pauses` нь 1 секундээс урт, `pauses_250ms` нь 250 мс-ээс урт чимээгүй завсар.
 Босгуудын эх сурвалж: `backend/app/services/speech_metrics.py` дахь тайлбар.
+
+## Бүртгэл, түүх, CV (өгөгдлийн сан)
+
+Өгөгдлийн сан: анхдагчаар `backend/interview_coach.db` (SQLite, git-д орохгүй). `DATABASE_URL`-ээр солино.
+Нууц үг scrypt-ээр хэшлэгдэнэ. Token нь JWT (`Authorization: Bearer <token>`), түлхүүр нь `JWT_SECRET` эсвэл `backend/.jwt_secret`.
+Бичлэг, нүүрний зураг хадгалагдахгүй. Зөвхөн текст, оноо, ярианы хэмжүүр, биеийн хэлэмжийн хураангуй.
+
+| Endpoint | Тайлбар |
+| --- | --- |
+| `POST /auth/signup` | `{name, email, password(≥8), profession, status}` → `{token, user, settings}`. И-мэйл бүртгэлтэй бол 409 |
+| `POST /auth/login` | `{email, password}` → `{token, user, settings}`. Буруу бол 401 |
+| `GET /me` | Нэвтэрсэн хэрэглэгч + тохиргоо |
+| `PUT /me` | Профайл: `{name, profession, status, bio?, study?, avatar?}` |
+| `PUT /me/settings` | Тохиргоо: `{interviewLanguage, duration, level, captions, notifications, reminders, defaultMic, defaultCamera}` |
+| `PUT /me/password` | `{current, new}` → 204 |
+| `DELETE /me` | Бүртгэл болон түүхийг бүгдийг устгана → 204 |
+| `GET /sessions` | Өөрийн ярилцлагууд (шинэ нь түрүүнд) |
+| `POST /sessions` | Хадгалах. Ижил `id` дахин илгээвэл шинэчилнэ. Өөр хэрэглэгчийн id бол 409 |
+| `GET /sessions/{id}` · `DELETE /sessions/{id}` | Зөвхөн өөрийнхөө. Бусдынх 404 |
+| `POST /cv/analyze` | `multipart file` (pdf/docx/txt, ≤5MB) → `{name, size, skills, education, projects, experience}`. Файлыг хадгалахгүй. Mock горимд хуурамч хариу |
+
+`/stt`, `/tts`, `/evaluate`, `/answer`, `/questions` нэвтрэлт шаардахгүй (одоогоор).

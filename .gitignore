@@ -10,6 +10,8 @@ backend/models/
 *.joblib
 
 # Нууц тохиргоо
+backend/.jwt_secret
+*.db
 .env
 backend/.env
 frontend/.env.local

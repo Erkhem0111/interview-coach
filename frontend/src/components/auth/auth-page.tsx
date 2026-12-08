@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useLocale, useTranslations } from 'next-intl'
@@ -7,9 +7,9 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
-import { authenticate } from '@/lib/services'
+import { errorText } from '@/lib/services'
 import { authFormSchema, type SignupValues } from '@/lib/schemas/auth'
-import { professions } from '@/lib/mock/data'
+import { professions } from '@/lib/defaults'
 import { useApp } from '@/components/layout/providers'
 
 export function AuthPage({ signup = false }: { signup?: boolean }) {
@@ -18,7 +18,7 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
   const c = useTranslations('common')
   const locale = useLocale()
   const router = useRouter()
-  const { setUser } = useApp()
+  const { auth, login, signup: register } = useApp()
   const [busy, setBusy] = useState(false)
   const form = useForm<SignupValues>({
     resolver: zodResolver(authFormSchema(signup)),
@@ -40,11 +40,26 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
       Number(/[0-9]/.test(password)) +
       Number(/[^a-zA-Z0-9]/.test(password)),
   )
+  useEffect(() => {
+    if (auth === 'authed') router.replace(`/${locale}/dashboard`)
+  }, [auth, locale, router])
   async function submit(values: SignupValues) {
     setBusy(true)
-    const user = await authenticate(values.email, signup ? values.name : undefined)
-    setUser(signup ? { ...user, profession: values.profession, status: values.status } : user)
-    router.push(`/${locale}/dashboard`)
+    try {
+      if (signup)
+        await register({
+          name: values.name.trim(),
+          email: values.email,
+          password: values.password,
+          profession: values.profession,
+          status: values.status,
+        })
+      else await login(values.email, values.password, values.remember)
+      router.push(`/${locale}/dashboard`)
+    } catch (e) {
+      toast.error(errorText(e))
+      setBusy(false)
+    }
   }
   const error = (name: keyof SignupValues) =>
     form.formState.errors[name] && (
@@ -76,9 +91,6 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
           <h1 className="mt-8 text-3xl font-bold">{signup ? t('signup') : t('login')}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {signup ? t('createText') : t('welcomeText')}
-          </p>
-          <p className="mt-3 rounded-xl bg-accent p-3 text-xs text-muted-foreground">
-            {c('demoNotice')}
           </p>
           <form
             onSubmit={form.handleSubmit(submit)}
