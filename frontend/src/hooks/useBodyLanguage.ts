@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 
 import { createFaceLandmarker, observe, summarize, type BodyLanguage, type FrameObservation } from "@/lib/bodyLanguage";
@@ -11,31 +11,51 @@ const INTERVAL_MS = 200; // секундэд ~5 кадр шинжилнэ
 export function useBodyLanguage(videoRef: RefObject<HTMLVideoElement | null>) {
   const [status, setStatus] = useState<"off" | "loading" | "ready" | "error">("off");
   const landmarkerRef = useRef<FaceLandmarker | null>(null);
+  const loadingRef = useRef<Promise<void> | null>(null);
+  const aliveRef = useRef(true);
   const obsRef = useRef<FrameObservation[]>([]);
   const rafRef = useRef<number | null>(null);
   const lastRef = useRef(0);
 
   useEffect(() => {
+    aliveRef.current = true;
     return () => {
+      aliveRef.current = false;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
       landmarkerRef.current?.close();
+      landmarkerRef.current = null;
+      loadingRef.current = null;
     };
   }, []);
 
-  async function init() {
-    if (landmarkerRef.current) return;
+  /** Загварыг нэг л удаа ачаална. Ачаалж байх үед дахин дуудвал ижил Promise буцаана. */
+  const init = useCallback((): Promise<void> => {
+    if (landmarkerRef.current) return Promise.resolve();
+    if (loadingRef.current) return loadingRef.current;
     setStatus("loading");
-    try {
-      landmarkerRef.current = await createFaceLandmarker();
-      setStatus("ready");
-    } catch (e) {
-      console.warn("MediaPipe ачаалж чадсангүй:", e);
-      setStatus("error");
-    }
-  }
+    const p: Promise<void> = createFaceLandmarker().then(
+      (lm) => {
+        if (!aliveRef.current || loadingRef.current !== p) {
+          lm.close(); // хуудсыг орхисон эсвэл шинэ ачаалалт эхэлсэн
+          return;
+        }
+        landmarkerRef.current = lm;
+        setStatus("ready");
+      },
+      (e) => {
+        if (loadingRef.current !== p) return;
+        console.warn("MediaPipe ачаалж чадсангүй:", e);
+        loadingRef.current = null; // дараагийн init() дахин оролдоно
+        setStatus("error");
+      },
+    );
+    loadingRef.current = p;
+    return p;
+  }, []);
 
   function loop() {
-    const video = videoRef.current;
+    const video = videoRef.current; // камер унтраалттай үед <video> байхгүй тул кадр тоологдохгүй
     const lm = landmarkerRef.current;
     const now = performance.now();
     if (video && lm && video.readyState >= 2 && now - lastRef.current >= INTERVAL_MS) {

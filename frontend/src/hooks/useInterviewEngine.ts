@@ -84,6 +84,10 @@ export function useInterviewEngine(
     streamRef.current = stream
     bodyRef.current = body
   })
+  // MediaPipe-ийг prejoin дэлгэц дээр байхад нь ачаалж эхэлнэ. Ингэснээр 1-р хариултын биеийн хэлэмж алдагдахгүй.
+  useEffect(() => {
+    void bodyRef.current.init()
+  }, [])
 
   const active = useRef(false)
   const phase = useRef<Phase>('idle')

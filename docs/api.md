@@ -38,11 +38,12 @@
     "summary": "..."
   },
   "body_language": {
-    "frames": 210, "face_visible_pct": 98.1, "eye_contact_pct": 72.4,
-    "smile_pct": 12.0, "head_movement_deg": 5.3
+    "frames": 210, "face_visible_pct": 98.1, "eye_contact_pct": 72.4, "head_movement_deg": 5.3
   }
 }
 ```
+
+`eye_contact_pct` = камер руу харсан кадр / (бүх кадр − нүд аньсан кадр). Дүрэм, босгыг `docs/gaze_protocol.md`-ээс үзнэ үү.
 
 - STAR хэсэг бүр 0 (байхгүй) / 1 (дутуу) / 2 (тодорхой). Gemini Structured Outputs (JSON Schema)-оор гаргана.
 - LLM ажиллахгүй үед `evaluation` = `{"error": "..."}`. Бусад хэсэг нь буцсаар байна.
