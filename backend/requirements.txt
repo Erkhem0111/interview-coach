@@ -1,16 +1,17 @@
+# Хувилбаруудыг бэхэлсэн: Railway deploy бүрт шинэ хувилбар татаж эвдрэхээс сэргийлнэ. Шинэчлэхдээ тест ажиллуулж байж өөрчилнө.
 # API-гийн үндсэн сангууд. USE_MOCKS=true горим болон Gemini үнэлгээнд эдгээр л хангалттай.
-fastapi>=0.115
-uvicorn[standard]>=0.30
-python-multipart>=0.0.9
-numpy>=1.26
-soundfile>=0.12
-python-dotenv>=1.0
-google-genai>=1.0
-sqlalchemy>=2.0
-pyjwt>=2.8
-google-auth>=2.30
-requests>=2.31
-psycopg[binary]>=3.1  # Postgres (Neon, Supabase). SQLite ашиглавал хэрэггүй
-pypdf>=4.0
-pytest>=8.0
-httpx>=0.27
+fastapi==0.168.1
+uvicorn[standard]==0.57.0
+python-multipart==0.0.34
+numpy==2.4.6
+soundfile==0.14.0
+python-dotenv==1.2.4
+google-genai==3.10.0
+sqlalchemy==2.1.10
+pyjwt==2.15.1
+google-auth==2.63.7
+requests==2.34.2
+psycopg[binary]==3.3.10  # Postgres (Neon, Supabase). SQLite ашиглавал хэрэггүй
+pypdf==7.4.0
+pytest==9.2.0
+httpx==0.29.0

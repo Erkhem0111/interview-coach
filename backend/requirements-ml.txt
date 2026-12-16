@@ -2,8 +2,9 @@
 # GPU-тэй бол torch-ийг https://pytorch.org заавраар суулгана.
 -r requirements.txt
 torch
-transformers>=4.44
-accelerate
-silero-vad>=5.1
+transformers==5.27.1
+huggingface_hub==2.7.0
+accelerate==1.16.0
+silero-vad==6.3
 # TTS_BACKEND=f5 туршилтад л хэрэгтэй:
 # f5-tts
