@@ -112,6 +112,9 @@ def current_user(
     user = db.get(User, user_id)
     if user is None:
         raise unauthorized
+    # Уншсаны дараа транзакцыг шууд хаана. Үгүй бол удаан endpoint (Gemini, Whisper) ажиллах хугацаанд
+    # холболт "idle in transaction" болж, Neon түүнийг таслан хүсэлт гацдаг.
+    db.commit()
     return user
 
 
