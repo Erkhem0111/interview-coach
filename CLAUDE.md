@@ -6,7 +6,7 @@ Checkpoint 2 (12/08): бэлэн загваруудаар бүтэн MVP. Checkp
 ## Архитектур (багшийн зааврын дагуу)
 - STT: бэлэн монгол Whisper (`STT_MODEL`). Гол ML хэсэг, MVP-ийн дараа өөрсдийн бичлэг дээр baseline → LoRA fine-tune.
 - TTS: бэлэн `facebook/mms-tts-mon`. Fine-tune ХИЙХГҮЙ. Толь бичигт "ө" байхгүй, "ѳ" байгаа тул `mms_normalize` хөрвүүлнэ.
-- Биеийн хэлэмж: browser дотор `@mediapipe/tasks-vision` Face Landmarker + дүрэм (`frontend/src/lib/bodyLanguage.ts`). Видео серверт ИЛГЭЭХГҮЙ. Ангилагч сургахгүй.
+- Биеийн хэлэмж: browser дотор `@mediapipe/tasks-vision` Face Landmarker + дүрэм (`frontend/src/lib/bodyLanguage.ts`). Видео серверт ИЛГЭЭХГҮЙ. Ангилагч сургахгүй. Босгыг `/lab/gaze` + `scripts/tune_gaze.py`-аар тааруулна (`docs/gaze_protocol.md`). Дүрмийг өөрчилбөл `tune_gaze.py`-ийн `seg_percentages()`-ийг ижил болгоно.
 - Ярианы хэмжүүр: Silero VAD (завсарлага) + WPM. Гацалтыг текстээс тоолохгүй (Whisper хасдаг).
 - LLM: Gemini Flash + Structured Outputs, STAR (S/T/A/R тус бүр 0–2) + 1 зөвлөмж. RAG, вектор бааз ХЭРЭГГҮЙ. Асуулт `backend/app/data/questions.json`.
 

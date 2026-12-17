@@ -21,7 +21,7 @@ backend/     FastAPI — /questions /tts /stt /evaluate /answer
 frontend/    Next.js — дадлагын дэлгэц + browser MediaPipe (видео серверт явахгүй)
 ml/stt/      STT baseline, fine-tune (гол ML хэсэг)
 ml/tts/      F5-TTS туршилт (MVP-д БИШ)
-scripts/     WER/CER үнэлгээ
+scripts/     WER/CER үнэлгээ, харцын дүрмийн босго тааруулах
 docs/        API тайлбар, бичлэгийн журам
 data/        Бичлэг, шошго — GitHub-т ОРОХГҮЙ (.gitignore)
 ```
@@ -74,7 +74,7 @@ cd frontend && npm run lint && npm run build
 | --- | --- | --- |
 | Ахлагч | `feat/backend` | `backend/`, нэгтгэл, `ml/tts/` (туршилт) |
 | Гишүүн 2 | `feat/stt` | `ml/stt/`, `backend/app/services/stt_service.py` |
-| Гишүүн 3 | `feat/body` | `frontend/src/lib/bodyLanguage.ts` (босго тааруулах) |
+| Гишүүн 3 | `feat/body` | `frontend/src/lib/bodyLanguage.ts` (босго тааруулах: `/lab/gaze`, `scripts/tune_gaze.py`, [docs/gaze_protocol.md](docs/gaze_protocol.md)) |
 | Гишүүн 4 | `feat/llm` | `backend/app/services/llm_service.py`, `backend/app/data/questions.json` (eddcv-ээс 30–50 асуулт) |
 | Гишүүн 5 | `feat/frontend` | `frontend/`, `backend/app/services/speech_metrics.py` |
 
