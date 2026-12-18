@@ -9,7 +9,7 @@ import zipfile
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.services.llm_service import _generate_with_fallback
+from app.services.llm_service import _generate_with_fallback, make_client
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_CHARS = 20_000
@@ -71,10 +71,9 @@ def analyze(text: str) -> dict:
     if not settings.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY тохируулаагүй байна (.env).")
 
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = make_client()
 
     def generate(model: str):
         return client.models.generate_content(

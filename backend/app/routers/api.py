@@ -76,7 +76,8 @@ def _transcribe_with_metrics(path: Path) -> dict:
 
 
 @router.get("/health")
-def health():
+async def health():
+    # async: ML хүсэлтүүд thread pool-ыг дүүргэсэн үед ч /health хариулна.
     return {
         "status": "ok",
         "mocks": settings.use_mocks,

@@ -37,6 +37,8 @@ class Settings:
     llm_model: str = field(default_factory=lambda: os.getenv("LLM_MODEL", "gemini-3.5-flash"))
     # Заавал биш: үндсэн загвар түр ачаалалтай (503) үед ашиглах нөөц загвар. Жишээ: gemini-3.5-flash-lite
     llm_fallback_model: str = field(default_factory=lambda: os.getenv("LLM_FALLBACK_MODEL", ""))
+    # Gemini нэг дуудлагын дээд хугацаа (сек). Хариу ирэхгүй бол хүсэлт тэр чигтээ гацахаас сэргийлнэ.
+    llm_timeout_s: int = field(default_factory=lambda: int(os.getenv("LLM_TIMEOUT_S", "60")))
 
     # Өгөгдлийн сан. Анхдагч нь backend/ дотор SQLite файл (хувийн мэдээлэл тул git-д орохгүй). Өөр DB бол DATABASE_URL.
     database_url: str = field(

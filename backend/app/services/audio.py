@@ -10,6 +10,7 @@ import numpy as np
 import soundfile as sf
 
 SAMPLE_RATE = 16_000
+FFMPEG_TIMEOUT_S = 120  # эвдэрсэн файл дээр ffmpeg гацвал хүсэлтийг тэр чигт нь барихгүй
 
 
 def to_wav16k(src: str | Path) -> Path:
@@ -21,7 +22,10 @@ def to_wav16k(src: str | Path) -> Path:
     dst = Path(name)
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE), str(dst)]
     try:
-        subprocess.run(cmd, check=True, capture_output=True)
+        subprocess.run(cmd, check=True, capture_output=True, timeout=FFMPEG_TIMEOUT_S)
+    except subprocess.TimeoutExpired as e:
+        Path(dst).unlink(missing_ok=True)
+        raise RuntimeError("Бичлэгийг хөрвүүлэхэд хэт удаж байна. Дахин оролдоно уу.") from e
     except subprocess.CalledProcessError as e:
         Path(dst).unlink(missing_ok=True)
         raise RuntimeError("Бичлэг хоосон эсвэл хэт богино байна. Дахин ярьж үзнэ үү.") from e

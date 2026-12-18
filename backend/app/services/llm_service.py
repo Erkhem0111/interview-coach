@@ -141,16 +141,27 @@ def _generate_with_fallback(generate, delays=RETRY_DELAYS_S):
     raise error  # type: ignore[misc]
 
 
+def make_client():
+    """Gemini client. Timeout-гүй бол сүлжээ гацахад thread хязгааргүй хүлээнэ."""
+    from google import genai
+    from google.genai import types
+
+    return genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(timeout=settings.llm_timeout_s * 1000),  # миллисекунд
+    )
+
+
 def evaluate(question: str, answer: str) -> dict:
     if settings.use_mocks:
         return normalize(MOCK)
     if not settings.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY тохируулаагүй байна (.env).")
 
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = make_client()
+
     def generate(model: str):
         return client.models.generate_content(
             model=model,
